@@ -276,6 +276,27 @@ export type Database = {
           },
         ]
       }
+      usage_daily: {
+        Row: {
+          chat_messages: number
+          day: string
+          user_id: string
+          web_searches: number
+        }
+        Insert: {
+          chat_messages?: number
+          day: string
+          user_id?: string
+          web_searches?: number
+        }
+        Update: {
+          chat_messages?: number
+          day?: string
+          user_id?: string
+          web_searches?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -290,6 +311,10 @@ export type Database = {
           title: string
           updated_at: string
         }[]
+      }
+      increment_usage_daily: {
+        Args: { p_day: string; p_chat_messages: number; p_web_searches: number }
+        Returns: undefined
       }
     }
     Enums: {

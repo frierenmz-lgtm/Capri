@@ -21,6 +21,11 @@ import {
 } from "./chat-attachment-limits.server";
 import { parseCustomChatModelConfig } from "./chat-model-config";
 import {
+  ChatUsageLimitError,
+  checkChatUsage,
+  recordChatUsage,
+} from "./usage-limits.server";
+import {
   IMAGE_SCHEME,
   MAX_DOCUMENT_CHARS,
   MAX_IMAGE_BYTES,
@@ -155,6 +160,19 @@ export async function handleChat(request: Request) {
     chatModel = asLanguageModel(provider(chatModelId));
   }
 
+  // Usage limits run after config validation but before any download or model
+  // work: a user over the cap never reaches Groq. Only a new user turn counts.
+  const incoming = messages[messages.length - 1];
+  if (incoming?.role === "user") {
+    try {
+      await checkChatUsage(supabase, userId);
+    } catch (e) {
+      const error = e instanceof Error ? e : new Error("Límite de uso alcanzado.");
+      const status = e instanceof ChatUsageLimitError ? e.status : 500;
+      return json(status, error.message);
+    }
+  }
+
   const preflightMetadataCache: ChatAttachmentMetadataCache = new Map();
 
   // Trim first so attachments in discarded messages are never downloaded.
@@ -221,6 +239,8 @@ export async function handleChat(request: Request) {
       console.error("save user message", error);
       return json(500, "No se pudo guardar tu mensaje.");
     }
+    // The turn was accepted: count it toward the daily limit.
+    await recordChatUsage(supabase);
     if (thread.title === "Nueva conversación") {
       const text = last.parts
         .map((p) => (p.type === "text" ? p.text : ""))
