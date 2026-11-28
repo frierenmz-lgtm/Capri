@@ -1,6 +1,10 @@
 import { authenticate, json } from "./auth-request.server";
 import { readBoundedBody } from "./bounded-body";
-import { MAX_AUDIO_BYTES, MAX_SPEECH_CHARS } from "./voice-limits";
+import {
+  MAX_AUDIO_BYTES,
+  MAX_SPEECH_CHARS,
+  MAX_TRANSCRIPT_CHARS,
+} from "./voice-limits";
 
 const GROQ_API_BASE = "https://api.groq.com/openai/v1";
 const SPEECH_MODEL = "canopylabs/orpheus-v1-english";
@@ -31,7 +35,7 @@ function sseEvent(payload: unknown) {
  * 24 kHz when the file uses another rate. Returns null for anything that
  * is not PCM16 mono audio.
  */
-function wavToPcm24k(bytes: Uint8Array): Int16Array | null {
+export function wavToPcm24k(bytes: Uint8Array): Int16Array | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const textAt = (offset: number, length: number) =>
     String.fromCharCode(...bytes.subarray(offset, offset + length));
@@ -49,6 +53,9 @@ function wavToPcm24k(bytes: Uint8Array): Int16Array | null {
     const body = offset + 8;
     if (body + size > bytes.length) return null;
     if (id === "fmt ") {
+      // The fields below are read up to body + 16, so a shorter fmt chunk is
+      // malformed, not a WAV we can play.
+      if (size < 16) return null;
       format = view.getUint16(body, true);
       channels = view.getUint16(body + 2, true);
       sampleRate = view.getUint32(body + 4, true);
@@ -153,6 +160,68 @@ export async function handleSpeech(request: Request) {
   return sseResponse(stream);
 }
 
+/**
+ * Validates a Whisper transcription payload. The upstream JSON is untrusted:
+ * `text` must be a non-empty string within the transcript cap. Anything else
+ * (missing field, a number, an object, an overlong string) is an invalid
+ * response, not a transcription.
+ */
+export function parseTranscriptionResponse(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const text = (payload as { text?: unknown }).text;
+  if (typeof text !== "string") return null;
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > MAX_TRANSCRIPT_CHARS) return null;
+  return trimmed;
+}
+
+/**
+ * Calls Groq Whisper and validates the response. Returns an error object
+ * instead of throwing (except on abort, which the caller turns into a 499),
+ * so the handler can answer with a clear 502.
+ */
+export type TranscribeOutput = { text: string } | { error: string };
+
+export async function transcribeAudio(
+  apiKey: string,
+  file: File,
+  signal?: AbortSignal,
+): Promise<TranscribeOutput> {
+  const form = new FormData();
+  form.append("file", file, file.name || "audio.webm");
+  form.append("model", TRANSCRIBE_MODEL);
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${GROQ_API_BASE}/audio/transcriptions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: form,
+      ...(signal ? { signal } : {}),
+    });
+  } catch (e) {
+    if (isAbort(e)) throw e;
+    console.error("transcribe", e);
+    return { error: "No se pudo transcribir el audio." };
+  }
+  if (!upstream.ok) {
+    console.error("transcribe", upstream.status, await upstream.text().catch(() => ""));
+    return { error: "No se pudo transcribir el audio." };
+  }
+  let payload: unknown;
+  try {
+    payload = await upstream.json();
+  } catch {
+    console.error("transcribe", "invalid JSON from Groq");
+    return { error: "La transcripción devolvió una respuesta inválida. Inténtalo de nuevo." };
+  }
+  const parsed = parseTranscriptionResponse(payload);
+  if (!parsed) {
+    console.error("transcribe", "invalid transcription payload from Groq");
+    return { error: "La transcripción devolvió una respuesta inválida. Inténtalo de nuevo." };
+  }
+  return { text: parsed };
+}
+
 /** Turns a recorded voice note into text (streamed as SSE). */
 export async function handleTranscribe(request: Request) {
   const auth = await authenticate(request);
@@ -181,28 +250,16 @@ export async function handleTranscribe(request: Request) {
   if (file.size > MAX_AUDIO_BYTES) return json(413, "La grabación es demasiado larga.");
   const apiKey = groqApiKey();
   if (!apiKey) return json(500, "Falta configurar la IA.");
-  let text: string;
+  let result: TranscribeOutput;
   try {
-    const form = new FormData();
-    form.append("file", file, file.name || "audio.webm");
-    form.append("model", TRANSCRIBE_MODEL);
-    const upstream = await fetch(`${GROQ_API_BASE}/audio/transcriptions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}` },
-      body: form,
-      signal: request.signal,
-    });
-    if (!upstream.ok) {
-      console.error("transcribe", upstream.status, await upstream.text().catch(() => ""));
-      return json(502, "No se pudo transcribir el audio.");
-    }
-    text = ((await upstream.json()) as { text?: unknown }).text as string;
+    result = await transcribeAudio(apiKey, file, request.signal);
   } catch (e) {
     if (isAbort(e)) return new Response(null, { status: 499 });
     console.error("transcribe", e);
     return json(502, "No se pudo transcribir el audio.");
   }
-  if (!text) return json(502, "No se pudo transcribir el audio.");
+  if ("error" in result) return json(502, result.error);
+  const text = result.text;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(sseEvent({ type: "transcript.text.delta", delta: text }));

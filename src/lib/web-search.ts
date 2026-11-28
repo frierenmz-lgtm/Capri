@@ -66,9 +66,11 @@ export async function searchWeb(query: string, apiKey: string | undefined): Prom
     .filter((r) => typeof r.url === "string" && r.url.startsWith("http"))
     .slice(0, MAX_RESULTS)
     .map((r) => ({
-      title: (r.title ?? r.url ?? "").trim().slice(0, 200),
+      // Title and content come from the upstream payload, so a non-string
+      // value must not reach .trim(): it falls back to the URL or nothing.
+      title: (typeof r.title === "string" ? r.title : (r.url ?? "")).trim().slice(0, 200),
       url: r.url as string,
-      snippet: (r.content ?? "").trim().slice(0, MAX_SNIPPET_CHARS),
+      snippet: (typeof r.content === "string" ? r.content : "").trim().slice(0, MAX_SNIPPET_CHARS),
     }));
   return { results };
 }

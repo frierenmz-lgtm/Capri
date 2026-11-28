@@ -48,6 +48,25 @@ describe("searchWeb", () => {
     expect(out).toEqual({ results: [] });
   });
 
+  it("no lanza cuando título o contenido no son texto: usa la URL o vacío", async () => {
+    stubFetch({
+      ok: true,
+      status: 200,
+      json: {
+        results: [
+          { title: 123, url: "https://ejemplo.com/a", content: 456 },
+          { title: "Válido", url: "https://ejemplo.com/b", content: "sí" },
+        ],
+      },
+    });
+    expect(await searchWeb("algo", KEY)).toEqual({
+      results: [
+        { title: "https://ejemplo.com/a", url: "https://ejemplo.com/a", snippet: "" },
+        { title: "Válido", url: "https://ejemplo.com/b", snippet: "sí" },
+      ],
+    });
+  });
+
   it("avisa cuando no hay clave configurada", async () => {
     const out = await searchWeb("algo", undefined);
     expect(out).toEqual({ error: "La búsqueda web no está configurada todavía." });
