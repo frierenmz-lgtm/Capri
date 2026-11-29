@@ -342,7 +342,7 @@ type ExtractedMemory = {
   expiresInDays: number | null;
 };
 
-async function extractAndSaveMemories(
+export async function extractAndSaveMemories(
   provider: ReturnType<typeof createGroq>,
   supabase: UserClient,
   userId: string,
@@ -358,7 +358,14 @@ async function extractAndSaveMemories(
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/, "");
-  const parsed = JSON.parse(raw) as { memories?: ExtractedMemory[] };
+  let parsed: { memories?: ExtractedMemory[] };
+  try {
+    parsed = JSON.parse(raw) as { memories?: ExtractedMemory[] };
+  } catch {
+    // A malformed extraction is dropped, never a crash: the turn already worked.
+    console.error("automatic memory extraction", "invalid JSON from model");
+    return;
+  }
   if (!Array.isArray(parsed.memories)) return;
   const allowed = new Set(["preferencia", "proyecto", "objetivo", "contexto", "otro"]);
   const { data: existing } = await supabase
@@ -371,7 +378,11 @@ async function extractAndSaveMemories(
     if (!allowed.has(item.category) || typeof item.content !== "string") continue;
     const content = item.content.trim().slice(0, 500);
     if (content.length < 12) continue;
-    const importance = Math.max(1, Math.min(5, Math.round(Number(item.importance) || 3)));
+    const rawImportance = Number(item.importance);
+    const importance = Math.max(
+      1,
+      Math.min(5, Math.round(Number.isFinite(rawImportance) ? rawImportance : 3)),
+    );
     const days = item.expiresInDays;
     const expiresAt =
       typeof days === "number" && days >= 7 && days <= 365
@@ -778,7 +789,7 @@ const textOf = (m: UIMessage) =>
     .trim()
     .slice(0, 1500);
 
-async function generateTitle(
+export async function generateTitle(
   provider: ReturnType<typeof createGroq>,
   messages: UIMessage[],
   reply: UIMessage,
