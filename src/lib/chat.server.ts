@@ -406,7 +406,7 @@ export async function handleChat(request: Request) {
   });
 
   const dateSuffix = `\n\nHoy es ${today} y son las ${now} (hora de Ciudad de México, UTC-06:00).${project ? `\nEstás en el proyecto «${project.name}».` : ""}`;
-  const finalStepInstructions = `${systemNoSearch}${dateSuffix}\nResponde ahora con la información disponible.`;
+  const finalStepInstructions = `${systemNoSearch}${dateSuffix}\nResponde ahora con la información disponible. Cita la fuente (nombre del sitio y su URL) junto a cada dato que uses de los resultados.`;
 
   const result = streamText({
     model: chatModel,

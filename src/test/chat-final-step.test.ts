@@ -144,7 +144,7 @@ function stubTavily() {
 const SEARCH_INSTRUCTIONS =
   "Eres Capri, un asistente breve, cálido y útil. Puedes buscar en la web: hazlo cuando la pregunta necesite información actual.";
 const NO_SEARCH_INSTRUCTIONS =
-  "Eres Capri, un asistente breve, cálido y útil. Responde ahora con la información disponible.";
+  "Eres Capri, un asistente breve, cálido y útil. Responde ahora con la información disponible. Cita la fuente (nombre del sitio y su URL) junto a cada dato que uses de los resultados.";
 
 function newState() {
   return { calls: 0, choices: [] as unknown[], tools: [] as unknown[], prompts: [] as unknown[] };
@@ -184,8 +184,10 @@ describe("prepareStep fuerza el texto final", () => {
     expect(state.tools[2]).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     // En el paso 3 ya no queda rastro de la herramienta: ni mensajes de
-    // herramienta ni la guía de búsqueda en el sistema.
+    // herramienta ni la guía de búsqueda en el sistema. La instrucción
+    // final sí conserva la regla de citar la fuente.
     expect(promptShowsSearchTool(state.prompts[2])).toBe(false);
+    expect(JSON.stringify(state.prompts[2])).toContain("Cita la fuente");
   });
 
   it("sin prepareStep el modelo gasta los 3 pasos buscando y no produce texto (el fallo original)", async () => {
