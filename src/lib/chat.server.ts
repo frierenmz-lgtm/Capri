@@ -35,7 +35,7 @@ import {
   imagePath,
   ownsImagePath,
 } from "./images";
-import { WEB_SEARCH_TOOL_NAME, createWebSearchTool } from "./web-search";
+import { WEB_SEARCH_TOOL_NAME, createWebSearchTool, repairWebSearchToolCall } from "./web-search";
 import {
   CUSTOM_CHAT_MODEL_ID,
   CUSTOM_CHAT_MODEL_NAME,
@@ -277,6 +277,13 @@ export async function handleChat(request: Request) {
       ? {}
       : { tools: { [WEB_SEARCH_TOOL_NAME]: createWebSearchTool(process.env["TAVILY_API_KEY"]) } }),
     stopWhen: stepCountIs(3),
+    // The model sometimes emits a malformed web_search call (no `query`,
+    // stray fields): repair it instead of ending the turn with no reply.
+    repairToolCall: async ({ toolCall }) => {
+      const repaired = repairWebSearchToolCall(toolCall, latestUserText);
+      if (repaired) console.error("Repaired web_search tool call");
+      return repaired;
+    },
     // Retries: the SDK already retries the initial request twice by default
     // (maxRetries: 2) for retryable provider errors (429/5xx from Groq).
     // streamRetries covers errors that arrive after streaming starts; text

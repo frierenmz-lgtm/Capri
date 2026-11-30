@@ -75,6 +75,43 @@ export async function searchWeb(query: string, apiKey: string | undefined): Prom
   return { results };
 }
 
+export type WebSearchToolCall = {
+  type: "tool-call";
+  toolCallId: string;
+  toolName: string;
+  /** JSON-encoded tool input. */
+  input: string;
+};
+
+/**
+ * Repairs a malformed `web_search` tool call from the model: gpt-oss-120b
+ * sometimes omits `query` and adds stray fields (`cursor`, `id`). Without a
+ * repair the SDK rejects the call with a 400 and the turn ends with no reply.
+ * Keeps a valid `query`, drops everything else, and falls back to the user's
+ * latest message when there is no usable query. Returns null when the call
+ * is for another tool or cannot be parsed.
+ */
+export function repairWebSearchToolCall(
+  toolCall: WebSearchToolCall,
+  fallbackQuery: string,
+): WebSearchToolCall | null {
+  if (toolCall.toolName !== WEB_SEARCH_TOOL_NAME) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(toolCall.input);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const query = (parsed as { query?: unknown }).query;
+  const fixed =
+    typeof query === "string" && query.trim()
+      ? query.trim().slice(0, 500)
+      : fallbackQuery.trim().slice(0, 500);
+  if (!fixed) return null;
+  return { ...toolCall, input: JSON.stringify({ query: fixed }) };
+}
+
 /** The `web_search` tool for `streamText`. The name must stay `web_search`: the chat UI keys its searching indicator on the `tool-web_search` part. */
 export function createWebSearchTool(apiKey: string | undefined) {
   return tool({

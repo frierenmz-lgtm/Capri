@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createWebSearchTool, searchWeb } from "@/lib/web-search";
+import { createWebSearchTool, repairWebSearchToolCall, searchWeb } from "@/lib/web-search";
 
 const KEY = "tvly-test-key";
 
@@ -114,6 +114,58 @@ describe("searchWeb", () => {
     );
     const out = await searchWeb("algo", KEY);
     expect(out).toEqual({ error: "El buscador devolvió una respuesta inválida. Inténtalo de nuevo." });
+  });
+});
+
+describe("repairWebSearchToolCall", () => {
+  const call = (input: string, toolName = "web_search"): Parameters<typeof repairWebSearchToolCall>[0] => ({
+    type: "tool-call",
+    toolCallId: "call-1",
+    toolName,
+    input,
+  });
+
+  it("usa el mensaje del usuario cuando falta query", () => {
+    const repaired = repairWebSearchToolCall(
+      call(JSON.stringify({ cursor: "abc", id: "1" })),
+      "¿Cuáles son las noticias de hoy en México?",
+    );
+    expect(repaired).toEqual({
+      type: "tool-call",
+      toolCallId: "call-1",
+      toolName: "web_search",
+      input: JSON.stringify({ query: "¿Cuáles son las noticias de hoy en México?" }),
+    });
+  });
+
+  it("conserva un query válido y quita los campos sobrantes", () => {
+    const repaired = repairWebSearchToolCall(
+      call(JSON.stringify({ query: "clima mañana", cursor: "abc", id: "1" })),
+      "otra pregunta",
+    );
+    expect(repaired?.input).toBe(JSON.stringify({ query: "clima mañana" }));
+  });
+
+  it("recorta un query válido a 500 caracteres", () => {
+    const repaired = repairWebSearchToolCall(
+      call(JSON.stringify({ query: "x".repeat(600) })),
+      "otra pregunta",
+    );
+    expect(JSON.parse(repaired?.input ?? "{}").query).toHaveLength(500);
+  });
+
+  it("no repara llamadas de otra herramienta", () => {
+    expect(
+      repairWebSearchToolCall(call(JSON.stringify({}), "recordatorio"), "pregunta"),
+    ).toBeNull();
+  });
+
+  it("no repara una entrada que no es JSON", () => {
+    expect(repairWebSearchToolCall(call("no-json"), "pregunta")).toBeNull();
+  });
+
+  it("no repara cuando tampoco hay mensaje de respaldo", () => {
+    expect(repairWebSearchToolCall(call(JSON.stringify({ cursor: "abc" })), "   ")).toBeNull();
   });
 });
 
