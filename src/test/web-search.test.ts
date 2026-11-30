@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { asSchema } from "ai";
 import { createWebSearchTool, repairWebSearchToolCall, searchWeb } from "@/lib/web-search";
 
 const KEY = "tvly-test-key";
@@ -191,5 +192,38 @@ describe("createWebSearchTool", () => {
     expect(tool.description).toContain("información actual o que cambia con el tiempo");
     expect(tool.description).toContain("No busques para definiciones, fórmulas, cálculos");
     expect(tool.description).toContain("escribe la fuente (nombre del sitio y su URL) junto al dato");
+    expect(tool.description).toContain("un solo parámetro, query, y ningún otro");
+  });
+
+  it("el esquema acepta campos de más y no exige query", async () => {
+    const tool = createWebSearchTool(KEY) as unknown as { inputSchema: unknown };
+    const jsonSchema = await asSchema(tool.inputSchema as never).jsonSchema;
+    expect(jsonSchema.additionalProperties).not.toBe(false);
+    expect(jsonSchema.required ?? []).not.toContain("query");
+  });
+
+  it("busca con el mensaje del usuario cuando la llamada no trae query", async () => {
+    const fetchMock = vi.fn(async (_url: string, init: { body: string }) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [{ title: "T", url: "https://ejemplo.com", content: "c" }] }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const tool = createWebSearchTool(KEY, "¿Cuáles son las noticias de hoy en México?") as unknown as {
+      execute: (input: Record<string, unknown>) => Promise<unknown>;
+    };
+    expect(await tool.execute({ cursor: "abc", id: "1" })).toEqual({
+      results: [{ title: "T", url: "https://ejemplo.com", snippet: "c" }],
+    });
+    const firstCall = fetchMock.mock.calls[0];
+    expect(firstCall).toBeDefined();
+    expect(JSON.parse(firstCall![1].body).query).toBe("¿Cuáles son las noticias de hoy en México?");
+  });
+
+  it("devuelve error cuando no hay query ni mensaje de respaldo", async () => {
+    const tool = createWebSearchTool(KEY) as unknown as {
+      execute: (input: Record<string, unknown>) => Promise<unknown>;
+    };
+    expect(await tool.execute({})).toEqual({ error: "La búsqueda necesita una pregunta." });
   });
 });

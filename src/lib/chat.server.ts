@@ -275,10 +275,10 @@ export async function handleChat(request: Request) {
     // The fine-tuned model has no search tool, so it gets none.
     ...(isCustomModel
       ? {}
-      : { tools: { [WEB_SEARCH_TOOL_NAME]: createWebSearchTool(process.env["TAVILY_API_KEY"]) } }),
+      : { tools: { [WEB_SEARCH_TOOL_NAME]: createWebSearchTool(process.env["TAVILY_API_KEY"], latestUserText) } }),
     stopWhen: stepCountIs(3),
-    // The model sometimes emits a malformed web_search call (no `query`,
-    // stray fields): repair it instead of ending the turn with no reply.
+    // Second line of defense for malformed web_search calls; the lenient
+    // tool schema is the primary fix (Groq validates on its side).
     repairToolCall: async ({ toolCall }) => {
       const repaired = repairWebSearchToolCall(toolCall, latestUserText);
       if (repaired) console.error("Repaired web_search tool call");

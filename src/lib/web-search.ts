@@ -85,11 +85,11 @@ export type WebSearchToolCall = {
 
 /**
  * Repairs a malformed `web_search` tool call from the model: gpt-oss-120b
- * sometimes omits `query` and adds stray fields (`cursor`, `id`). Without a
- * repair the SDK rejects the call with a 400 and the turn ends with no reply.
- * Keeps a valid `query`, drops everything else, and falls back to the user's
- * latest message when there is no usable query. Returns null when the call
- * is for another tool or cannot be parsed.
+ * sometimes omits `query` and adds stray fields (`cursor`, `id`). This only
+ * covers validation inside the SDK: Groq also validates the call against the
+ * tool schema on its side, so the schema itself is lenient (see
+ * `createWebSearchTool`) and this repair is a second line of defense.
+ * Returns null when the call is for another tool or cannot be parsed.
  */
 export function repairWebSearchToolCall(
   toolCall: WebSearchToolCall,
@@ -112,14 +112,29 @@ export function repairWebSearchToolCall(
   return { ...toolCall, input: JSON.stringify({ query: fixed }) };
 }
 
-/** The `web_search` tool for `streamText`. The name must stay `web_search`: the chat UI keys its searching indicator on the `tool-web_search` part. */
-export function createWebSearchTool(apiKey: string | undefined) {
+/**
+ * The `web_search` tool for `streamText`. The name must stay `web_search`: the chat UI keys its searching indicator on the `tool-web_search` part.
+ *
+ * The schema is deliberately lenient: gpt-oss-120b sometimes calls the tool
+ * without `query` and with stray fields (`cursor`, `id`), and Groq validates
+ * the call against this schema on its side — a strict schema makes Groq
+ * reject the call with a 400 and the turn ends with no reply. So `query` is
+ * optional, extra fields pass through, and `execute` falls back to the
+ * user's latest message when the call brings no usable query.
+ */
+export function createWebSearchTool(apiKey: string | undefined, fallbackQuery = "") {
   return tool({
     description:
-      "Busca en la web cuando la pregunta necesite información actual o que cambia con el tiempo: noticias de hoy o de esta semana, precios actuales, clima, resultados deportivos recientes, estrenos, fechas y eventos próximos, o un dato que no sepas con seguridad. No busques para definiciones, fórmulas, cálculos, conceptos que no cambian, ni preguntas sobre el usuario, sus recuerdos o sus archivos. Usa la pregunta del usuario tal cual; si está en español, busca en español. Cuando respondas con un dato de la búsqueda, escribe la fuente (nombre del sitio y su URL) junto al dato.",
-    inputSchema: z.object({
-      query: z.string().min(2).max(500).describe("La pregunta o tema a buscar en la web."),
-    }),
-    execute: async ({ query }) => searchWeb(query, apiKey),
+      "Busca en la web cuando la pregunta necesite información actual o que cambia con el tiempo: noticias de hoy o de esta semana, precios actuales, clima, resultados deportivos recientes, estrenos, fechas y eventos próximos, o un dato que no sepas con seguridad. No busques para definiciones, fórmulas, cálculos, conceptos que no cambian, ni preguntas sobre el usuario, sus recuerdos o sus archivos. Usa la pregunta del usuario tal cual; si está en español, busca en español. Llama con un solo parámetro, query, y ningún otro. Cuando respondas con un dato de la búsqueda, escribe la fuente (nombre del sitio y su URL) junto al dato.",
+    inputSchema: z
+      .object({
+        query: z.string().min(2).max(500).optional().describe("La pregunta o tema a buscar en la web."),
+      })
+      .passthrough(),
+    execute: async (input) => {
+      const query = (input.query ?? "").trim() || fallbackQuery.trim().slice(0, 500);
+      if (!query) return { error: "La búsqueda necesita una pregunta." };
+      return searchWeb(query, apiKey);
+    },
   });
 }
