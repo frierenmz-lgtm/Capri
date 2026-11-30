@@ -5,6 +5,9 @@ import {
   stepCountIs,
   streamText,
   type LanguageModel,
+  type ModelMessage,
+  type TextPart,
+  type ToolResultPart,
   type UIMessage,
 } from "ai";
 import { authenticate, json, type UserClient } from "./auth-request.server";
@@ -63,26 +66,129 @@ const asLanguageModel = (model: unknown): LanguageModel => model as LanguageMode
 
 const MAX_CHAT_STEPS = 3;
 
+const isTextPart = (part: { type: string }): part is TextPart => part.type === "text";
+const isToolResultPart = (part: { type: string }): part is ToolResultPart =>
+  part.type === "tool-result";
+
+/**
+ * Turns a web_search tool result into plain text, so the final step can
+ * answer from the results without any tool in the request. Accepts both the
+ * SDK's tool-result output wrapper ({ type: "json", value }) and the raw
+ * result object ({ results, error }).
+ */
+export function searchResultsToText(output: unknown): string {
+  const noResults = "La búsqueda web no devolvió resultados.";
+  if (!output || typeof output !== "object") return noResults;
+  const part = output as { type?: unknown; value?: unknown; reason?: unknown };
+  if (part.type === "execution-denied") return "La búsqueda web no se ejecutó.";
+  if (part.type === "text" || part.type === "error-text")
+    return typeof part.value === "string" && part.value ? part.value : noResults;
+  if (part.type === "content" && Array.isArray(part.value)) {
+    const text = part.value
+      .map((item) =>
+        item && typeof item === "object" && (item as { type?: unknown }).type === "text"
+          ? String((item as { text?: unknown }).text ?? "")
+          : "",
+      )
+      .filter(Boolean)
+      .join("\n");
+    return text || noResults;
+  }
+  const value = part.type === "json" || part.type === "error-json" ? part.value : output;
+  if (!value || typeof value !== "object") return noResults;
+  const result = value as { results?: unknown; error?: unknown };
+  if (typeof result.error === "string" && result.error)
+    return `La búsqueda web devolvió un error: ${result.error}`;
+  if (!Array.isArray(result.results)) return noResults;
+  const lines = result.results
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const entry = item as { title?: unknown; url?: unknown; snippet?: unknown; content?: unknown };
+      const title = typeof entry.title === "string" ? entry.title : "";
+      const url = typeof entry.url === "string" ? entry.url : "";
+      const snippet =
+        typeof entry.snippet === "string"
+          ? entry.snippet
+          : typeof entry.content === "string"
+            ? entry.content
+            : "";
+      if (!title && !url && !snippet) return null;
+      return `- ${title}${url ? ` (${url})` : ""}${snippet ? `: ${snippet}` : ""}`;
+    })
+    .filter((line): line is string => line !== null);
+  return lines.length ? `Resultados de la búsqueda web:\n${lines.join("\n")}` : noResults;
+}
+
+/**
+ * Removes every trace of the search tool from the messages sent to the
+ * model: tool messages become plain-text user messages with the search
+ * results, and assistant messages keep only their text (a message that
+ * only called tools disappears). The history stays a clean text
+ * conversation, so the model answers from the results instead of trying
+ * to search again.
+ */
+export function flattenToolMessages(messages: ModelMessage[]): ModelMessage[] {
+  const out: ModelMessage[] = [];
+  for (const message of messages) {
+    if (message.role === "tool") {
+      const texts = message.content
+        .filter(isToolResultPart)
+        .map((part) => searchResultsToText(part.output))
+        .filter((text) => text.trim().length > 0);
+      if (texts.length > 0) out.push({ role: "user", content: texts.join("\n\n") });
+      continue;
+    }
+    if (message.role === "assistant" && Array.isArray(message.content)) {
+      const text = message.content
+        .filter(isTextPart)
+        .map((part) => part.text)
+        .join("");
+      if (text.trim().length > 0) out.push({ role: "assistant", content: text });
+      continue;
+    }
+    out.push(message);
+  }
+  return out;
+}
+
 /**
  * Forces the last chat step to answer with text instead of searching again:
  * without it the model can spend all 3 steps on web searches and the turn
  * ends with no text at all (only tool calls are saved, and the user sees an
  * empty reply). So at most two searches happen per turn.
  *
- * The last step removes the search tool from the request entirely
- * (`activeTools: []`). Forcing text with `toolChoice: "none"` does NOT work
- * with gpt-oss-120b on Groq: the model calls the tool anyway on the final
- * step and the SDK turns that into a stream error ("Tool choice is none, but
- * model called a tool", seen live 2026-11-30 00:38 CST with 2 retries). With
- * no tool in the request the model cannot call one and must answer with text.
+ * Removing the tool from the last step (`activeTools: []`) is NOT enough on
+ * its own: gpt-oss-120b on Groq sees the previous web_search calls in the
+ * history and the search guidance in the system prompt, and tries to call
+ * the tool again — Groq rejects that with a 400 ("Tool choice is none, but
+ * model called a tool", seen live 2026-11-30 00:38, 06:58 and 07:09 CST,
+ * retried twice by streamRetries and still failing). The last step therefore
+ * also gets instructions without the search guidance and messages with the
+ * tool calls flattened to plain text, so no trace of the tool remains in
+ * the request and the model has nothing left to call.
  */
-export function createChatPrepareStep(hasSearchTool: boolean) {
+export function createChatPrepareStep(
+  hasSearchTool: boolean,
+  finalStepInstructions?: string,
+) {
   return async ({
     stepNumber,
+    messages,
   }: {
     stepNumber: number;
-  }): Promise<{ activeTools?: (typeof WEB_SEARCH_TOOL_NAME)[] }> =>
-    hasSearchTool && stepNumber >= MAX_CHAT_STEPS - 1 ? { activeTools: [] } : {};
+    messages: ModelMessage[];
+  }): Promise<{
+    activeTools?: (typeof WEB_SEARCH_TOOL_NAME)[];
+    instructions?: string;
+    messages?: ModelMessage[];
+  }> => {
+    if (!hasSearchTool || stepNumber < MAX_CHAT_STEPS - 1) return {};
+    return {
+      activeTools: [],
+      ...(finalStepInstructions ? { instructions: finalStepInstructions } : {}),
+      messages: flattenToolMessages(messages),
+    };
+  };
 }
 
 export async function handleChat(request: Request) {
@@ -161,6 +267,14 @@ export async function handleChat(request: Request) {
     fallbackInstructions,
     memories,
     !isCustomModel,
+  );
+  // Same system prompt without the web-search guidance, for the final step:
+  // the model must answer from the search results, not search again.
+  const systemNoSearch = buildSystemPrompt(
+    thread.custom_instructions,
+    fallbackInstructions,
+    memories,
+    false,
   );
 
   const apiKey = process.env["GROQ_API_KEY"];
@@ -291,9 +405,12 @@ export async function handleChat(request: Request) {
     timeZone: "America/Mexico_City",
   });
 
+  const dateSuffix = `\n\nHoy es ${today} y son las ${now} (hora de Ciudad de México, UTC-06:00).${project ? `\nEstás en el proyecto «${project.name}».` : ""}`;
+  const finalStepInstructions = `${systemNoSearch}${dateSuffix}\nResponde ahora con la información disponible.`;
+
   const result = streamText({
     model: chatModel,
-    instructions: `${system}\n\nHoy es ${today} y son las ${now} (hora de Ciudad de México, UTC-06:00).${project ? `\nEstás en el proyecto «${project.name}».` : ""}`,
+    instructions: `${system}${dateSuffix}`,
     messages: await convertToModelMessages(contextMessages),
     // Web search via Tavily; at most two searches per turn (one credit each on the free plan).
     // The fine-tuned model has no search tool, so it gets none.
@@ -301,7 +418,7 @@ export async function handleChat(request: Request) {
       ? {}
       : { tools: { [WEB_SEARCH_TOOL_NAME]: createWebSearchTool(process.env["TAVILY_API_KEY"], latestUserText) } }),
     stopWhen: stepCountIs(MAX_CHAT_STEPS),
-    prepareStep: createChatPrepareStep(!isCustomModel),
+    prepareStep: createChatPrepareStep(!isCustomModel, finalStepInstructions),
     // Second line of defense for malformed web_search calls; the lenient
     // tool schema is the primary fix (Groq validates on its side).
     repairToolCall: async ({ toolCall }) => {
