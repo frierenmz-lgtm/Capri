@@ -61,6 +61,27 @@ import {
 // interfaces from different @ai-sdk/provider patch versions.
 const asLanguageModel = (model: unknown): LanguageModel => model as LanguageModel;
 
+const MAX_CHAT_STEPS = 3;
+
+/**
+ * Forces the last chat step to answer with text instead of searching again:
+ * without it the model can spend all 3 steps on web searches and the turn
+ * ends with no text at all (only tool calls are saved, and the user sees an
+ * empty reply). So at most two searches happen per turn.
+ *
+ * Note the string form `"none"`: the SDK's prepareToolChoice reads an object
+ * form as a specific-tool choice (`{ type: "tool", toolName }`), so passing
+ * `{ type: "none" }` breaks the step instead of forcing text.
+ */
+export function createChatPrepareStep(hasSearchTool: boolean) {
+  return async ({
+    stepNumber,
+  }: {
+    stepNumber: number;
+  }): Promise<{ toolChoice?: "none" }> =>
+    hasSearchTool && stepNumber >= MAX_CHAT_STEPS - 1 ? { toolChoice: "none" } : {};
+}
+
 export async function handleChat(request: Request) {
   const auth = await authenticate(request);
   if ("error" in auth) return auth.error;
@@ -276,7 +297,8 @@ export async function handleChat(request: Request) {
     ...(isCustomModel
       ? {}
       : { tools: { [WEB_SEARCH_TOOL_NAME]: createWebSearchTool(process.env["TAVILY_API_KEY"], latestUserText) } }),
-    stopWhen: stepCountIs(3),
+    stopWhen: stepCountIs(MAX_CHAT_STEPS),
+    prepareStep: createChatPrepareStep(!isCustomModel),
     // Second line of defense for malformed web_search calls; the lenient
     // tool schema is the primary fix (Groq validates on its side).
     repairToolCall: async ({ toolCall }) => {
