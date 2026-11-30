@@ -55,4 +55,69 @@ describe("Capri user memory", () => {
     const result = selectRelevantMemories(rows, "CAPRI WEB");
     expect(result.split("\n")[0]).toContain("Capri es un asistente web");
   });
+
+  it("la importancia desempatan recuerdos con la misma relevancia", () => {
+    const tied = [
+      { category: "contexto", content: "Capri puente viejo.", updated_at: "2026-11-20", importance: 1 },
+      { category: "contexto", content: "Capri puente nuevo.", updated_at: "2026-11-20", importance: 5 },
+    ];
+    const result = selectRelevantMemories(tied, "puente");
+    expect(result.split("\n")[0]).toContain("puente nuevo");
+  });
+
+  it("la recencia desempatan recuerdos con igual relevancia e importancia", () => {
+    const now = new Date("2026-11-29T12:00:00-06:00");
+    const tied = [
+      { category: "contexto", content: "Capri puente viejo.", updated_at: "2026-10-01", importance: 3 },
+      { category: "contexto", content: "Capri puente nuevo.", updated_at: "2026-11-28", importance: 3 },
+    ];
+    const result = selectRelevantMemories(tied, "puente", now);
+    expect(result.split("\n")[0]).toContain("puente nuevo");
+  });
+
+  it("un término raro pesa más que uno común", () => {
+    const filler = Array.from({ length: 5 }, (_, i) => ({
+      category: "contexto",
+      content: `Capri dato común número ${i}.`,
+      updated_at: "2026-11-20",
+      importance: 3,
+    }));
+    const candidates = [
+      ...filler,
+      { category: "contexto", content: "Capri otro dato.", updated_at: "2026-11-20", importance: 3 },
+      { category: "contexto", content: "Voladizo especial.", updated_at: "2026-11-20", importance: 3 },
+    ];
+    const result = selectRelevantMemories(candidates, "capri voladizo");
+    expect(result.split("\n")[0]).toContain("Voladizo especial");
+  });
+
+  it("un recuerdo corto pesa más que uno largo con la misma coincidencia", () => {
+    const candidates = [
+      { category: "contexto", content: `Voladizo largo ${"relleno ".repeat(100)}`, updated_at: "2026-11-20", importance: 3 },
+      { category: "contexto", content: "Voladizo corto.", updated_at: "2026-11-20", importance: 3 },
+    ];
+    const result = selectRelevantMemories(candidates, "voladizo");
+    expect(result.split("\n")[0]).toContain("Voladizo corto");
+  });
+
+  it("sin coincidencias, el fallback respeta importancia antes que el orden de entrada", () => {
+    const candidates = [
+      { category: "contexto", content: "Primer recuerdo.", updated_at: "2026-11-20", importance: 1 },
+      { category: "contexto", content: "Segundo recuerdo.", updated_at: "2026-11-20", importance: 5 },
+      { category: "contexto", content: "Tercer recuerdo.", updated_at: "2026-11-20", importance: 3 },
+    ];
+    const result = selectRelevantMemories(candidates, "xyzqv");
+    expect(result.split("\n")[0]).toContain("Segundo recuerdo");
+  });
+
+  it("una fecha inválida no rompe la selección", () => {
+    const now = new Date("2026-11-29T12:00:00-06:00");
+    const candidates = [
+      { category: "contexto", content: "Capri válido.", updated_at: "no-fecha", importance: 3 },
+      { category: "contexto", content: "Capri también.", updated_at: "2026-11-28", importance: 3 },
+    ];
+    const result = selectRelevantMemories(candidates, "Capri", now);
+    expect(result.split("\n")[0]).toContain("Capri también");
+    expect(result).toContain("Capri válido");
+  });
 });
