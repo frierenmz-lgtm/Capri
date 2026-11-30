@@ -25,6 +25,24 @@ describe("custom instructions", () => {
     expect(prompt).toContain("Si el usuario adjunta documentos, básate en su contenido.");
   });
 
+  it("incluye la guía de ingeniería en el prompt base", () => {
+    expect(BASE_SYSTEM).toContain("pasos numerados");
+    expect(BASE_SYSTEM).toContain("fórmula");
+    expect(BASE_SYSTEM).toContain("unidades en cada paso");
+    expect(BASE_SYSTEM).toContain("pregúntalo en vez de suponerlo");
+  });
+
+  it("la guía de ingeniería aparece también sin búsqueda web", () => {
+    const prompt = buildSystemPrompt("", null, undefined, false);
+    expect(prompt).toContain("pregúntalo en vez de suponerlo");
+  });
+
+  it("la guía de ingeniería convive con las instrucciones personalizadas", () => {
+    const prompt = buildSystemPrompt("Sé formal", null);
+    expect(prompt).toContain("Sé formal");
+    expect(prompt).toContain("pregúntalo en vez de suponerlo");
+  });
+
   it("caps instructions at 2000 characters", () => {
     expect(pickInstructions("a".repeat(2500), "")).toHaveLength(MAX_INSTRUCTIONS);
   });
