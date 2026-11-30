@@ -64,6 +64,42 @@ describe("project files in context", () => {
     ]);
   });
 
+  it("elige el archivo relevante a la pregunta aunque no sea el más reciente", () => {
+    const files = [
+      file("vigas-momento.txt", "2026-01-01T00:00:00Z"),
+      file("concreto-mezclas.txt", "2026-01-05T00:00:00Z"),
+      file("topografia.txt", "2026-01-04T00:00:00Z"),
+    ];
+    expect(
+      selectProjectFiles(files, "¿Dónde va el acero con momento negativo en una viga?")[0]?.name,
+    ).toBe("vigas-momento.txt");
+  });
+
+  it("coincide sin importar acentos en el nombre del archivo", () => {
+    const files = [
+      file("cálculo-estructural.txt", "2026-01-01T00:00:00Z"),
+      file("otros.txt", "2026-01-05T00:00:00Z"),
+    ];
+    expect(selectProjectFiles(files, "calculo")[0]?.name).toBe("cálculo-estructural.txt");
+  });
+
+  it("la recencia desempatan archivos con igual relevancia", () => {
+    const now = new Date("2026-11-29T12:00:00-06:00");
+    const files = [
+      file("vigas-a.txt", "2026-10-01T00:00:00Z"),
+      file("vigas-b.txt", "2026-11-28T00:00:00Z"),
+    ];
+    expect(selectProjectFiles(files, "vigas", 4, now)[0]?.name).toBe("vigas-b.txt");
+  });
+
+  it("un archivo que coincide con dos términos va antes que uno que coincide con uno", () => {
+    const files = [
+      file("vigas.txt", "2026-01-01T00:00:00Z"),
+      file("vigas-momento.txt", "2026-01-01T00:00:00Z"),
+    ];
+    expect(selectProjectFiles(files, "momento viga")[0]?.name).toBe("vigas-momento.txt");
+  });
+
   it("shares the text budget across files and cuts the rest", () => {
     const out = budgetProjectTexts(
       [

@@ -6,9 +6,60 @@ export const MAX_PROJECT_FILES = 4;
 export const MAX_PROJECT_CONTEXT_CHARS = 24_000;
 export const MAX_PROJECT_NAME = 80;
 
-/** Most recent files first, capped so a project never floods the model's context. */
-export function selectProjectFiles<T extends { created_at: string }>(files: T[], maxFiles = MAX_PROJECT_FILES): T[] {
-  return [...files].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, maxFiles);
+const RECENCY_RECENT_DAYS = 7;
+const RECENCY_FRESH_DAYS = 30;
+
+/** Lowercases and strips accents, so "cálculo" matches "calculo". */
+function foldText(value: string): string {
+  return value
+    .toLocaleLowerCase("es-MX")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/** Query terms worth matching: letters or digits, at least three long. */
+function queryTerms(query: string): Set<string> {
+  return new Set((foldText(query).match(/[\p{L}\p{N}]{3,}/gu) ?? []).slice(0, 80));
+}
+
+/** +2 when the file is at most a week old, +1 within a month, else 0. */
+function recencyBonus(createdAt: string, nowMs: number): number {
+  const createdMs = Date.parse(createdAt);
+  if (!Number.isFinite(createdMs)) return 0;
+  const ageDays = (nowMs - createdMs) / 86_400_000;
+  return ageDays <= RECENCY_RECENT_DAYS ? 2 : ageDays <= RECENCY_FRESH_DAYS ? 1 : 0;
+}
+
+/**
+ * Most relevant files first: 10 points per distinct query term in the file
+ * name (extension stripped, accents ignored), plus the recency bonus. With
+ * no query the score is recency only, so the order stays most-recent-first.
+ * `now` exists so tests can pin the recency cutoff.
+ */
+export function selectProjectFiles<T extends { name: string; created_at: string }>(
+  files: T[],
+  query = "",
+  maxFiles = MAX_PROJECT_FILES,
+  now: Date = new Date(),
+): T[] {
+  const terms = queryTerms(query);
+  const nowMs = now.getTime();
+  return [...files]
+    .map((file, index) => {
+      const baseName = foldText(file.name.replace(/\.[^.]*$/, ""));
+      let matched = 0;
+      for (const term of terms) if (baseName.includes(term)) matched += 1;
+      return { file, index, score: matched * 10 + recencyBonus(file.created_at, nowMs) };
+    })
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.file.created_at.localeCompare(a.file.created_at) ||
+        a.file.name.localeCompare(b.file.name) ||
+        a.index - b.index,
+    )
+    .slice(0, maxFiles)
+    .map(({ file }) => file);
 }
 
 /**

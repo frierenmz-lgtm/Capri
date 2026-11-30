@@ -198,7 +198,7 @@ export async function handleChat(request: Request) {
   if (project) {
     let projectParts: Awaited<ReturnType<typeof projectContextParts>>;
     try {
-      projectParts = await projectContextParts(supabase, userId, projectFileRows, request.signal);
+      projectParts = await projectContextParts(supabase, userId, projectFileRows, request.signal, latestUserText);
     } catch (e) {
       console.error("project context files", e);
       const error = e instanceof Error ? e : new Error("No se pudo leer un archivo del proyecto.");
@@ -491,8 +491,9 @@ export async function projectContextParts(
   userId: string,
   files: { name: string; storage_path: string; media_type: string; created_at: string }[],
   abortSignal?: AbortSignal,
+  query = "",
 ): Promise<{ parts: UIMessage["parts"]; omitted: number; cut: boolean }> {
-  const selected = selectProjectFiles(files);
+  const selected = selectProjectFiles(files, query);
   const texts: { name: string; text: string }[] = [];
   const media: UIMessage["parts"][number][] = [];
   const metadataCache: ChatAttachmentMetadataCache = new Map();
