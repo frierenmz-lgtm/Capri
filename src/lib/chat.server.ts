@@ -277,6 +277,12 @@ export async function handleChat(request: Request) {
       ? {}
       : { tools: { [WEB_SEARCH_TOOL_NAME]: createWebSearchTool(process.env["TAVILY_API_KEY"]) } }),
     stopWhen: stepCountIs(3),
+    // Retries: the SDK already retries the initial request twice by default
+    // (maxRetries: 2) for retryable provider errors (429/5xx from Groq).
+    // streamRetries covers errors that arrive after streaming starts; text
+    // already shown cannot be retracted, but the recovered step is what
+    // gets saved. 400/401/403/404 are never retried.
+    streamRetries: 2,
     abortSignal: request.signal,
   });
 
@@ -353,6 +359,8 @@ export async function extractAndSaveMemories(
     instructions: `Extrae de lo que el usuario acaba de decir entre cero y tres recuerdos útiles para futuras conversaciones. Devuelve exclusivamente un JSON válido con la forma {"memories":[{"category":"preferencia|proyecto|objetivo|contexto|otro","content":"...","importance":1,"expiresInDays":null}]}. Guarda solo información explícita, estable y útil: preferencias de respuesta, proyectos, objetivos y contexto de trabajo. No guardes datos sensibles (salud, religión, política, sexualidad, datos financieros privados), secretos, contraseñas, datos de terceros, información pasajera ni suposiciones. No conviertas preguntas o hipótesis en hechos. Cada recuerdo debe ser una frase breve, en primera persona cuando corresponda, máximo 300 caracteres. importance va de 1 a 5. expiresInDays es null para recuerdos duraderos o un número de 7 a 365 para datos temporales. Si no hay nada claro, devuelve {"memories":[]}.`,
     prompt: `Mensaje del usuario:\n${userText.slice(0, 3000)}`,
     maxOutputTokens: 500,
+    // Same retry policy as the main chat call (see handleChat).
+    streamRetries: 2,
   });
   const raw = (await result.text)
     .trim()
@@ -804,6 +812,8 @@ export async function generateTitle(
       "Genera un título corto (3 a 6 palabras) en el idioma de la conversación que resuma el tema. Responde solo con el título, sin comillas ni punto final.",
     prompt: `Usuario: ${user}\n\nAsistente: ${textOf(reply)}`,
     maxOutputTokens: 32,
+    // Same retry policy as the main chat call (see handleChat).
+    streamRetries: 2,
   });
   const text = (await result.text).trim().replace(/^["'«]+|["'».]+$/g, "");
   return text.slice(0, 80);

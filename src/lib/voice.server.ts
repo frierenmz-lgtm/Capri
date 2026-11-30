@@ -1,5 +1,6 @@
 import { authenticate, json } from "./auth-request.server";
 import { readBoundedBody } from "./bounded-body";
+import { fetchWithRetry } from "./retry";
 import {
   MAX_AUDIO_BYTES,
   MAX_SPEECH_CHARS,
@@ -117,17 +118,21 @@ export async function handleSpeech(request: Request) {
   if (!apiKey) return json(500, "Falta configurar la IA.");
   let audio: string;
   try {
-    const upstream = await fetch(`${GROQ_API_BASE}/audio/speech`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: SPEECH_MODEL,
-        input: text,
-        voice: SPEECH_VOICE,
-        response_format: "wav",
-      }),
-      signal: request.signal,
-    });
+    const upstream = await fetchWithRetry(
+      `${GROQ_API_BASE}/audio/speech`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: SPEECH_MODEL,
+          input: text,
+          voice: SPEECH_VOICE,
+          response_format: "wav",
+        }),
+        signal: request.signal,
+      },
+      { signal: request.signal },
+    );
     if (!upstream.ok) {
       console.error("speech", upstream.status, await upstream.text().catch(() => ""));
       return json(502, "No se pudo generar el audio.");
@@ -192,12 +197,16 @@ export async function transcribeAudio(
   form.append("model", TRANSCRIBE_MODEL);
   let upstream: Response;
   try {
-    upstream = await fetch(`${GROQ_API_BASE}/audio/transcriptions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}` },
-      body: form,
-      ...(signal ? { signal } : {}),
-    });
+    upstream = await fetchWithRetry(
+      `${GROQ_API_BASE}/audio/transcriptions`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}` },
+        body: form,
+        ...(signal ? { signal } : {}),
+      },
+      { ...(signal ? { signal } : {}) },
+    );
   } catch (e) {
     if (isAbort(e)) throw e;
     console.error("transcribe", e);

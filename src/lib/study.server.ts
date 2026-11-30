@@ -138,6 +138,10 @@ export async function handleStudyGenerate(request: Request) {
         `si el material es corto, no inventes datos fuera de él.`,
       prompt: material,
       maxOutputTokens: 3000,
+      // Same retry policy as the main chat call (see handleChat): the SDK
+      // retries the initial request by default, streamRetries covers errors
+      // after streaming starts. Only then does the 500 below fire.
+      streamRetries: 2,
     });
     raw = (await result.text).trim();
   } catch (e) {

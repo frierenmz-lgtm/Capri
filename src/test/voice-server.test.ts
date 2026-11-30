@@ -190,6 +190,49 @@ describe("transcribeAudio", () => {
       error: "No se pudo transcribir el audio.",
     });
   });
+
+  it("reintenta un 429 de Whisper y devuelve el texto", async () => {
+    const fetchMock = vi.fn();
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: { get: () => null },
+      json: async () => ({}),
+      text: async () => "rate limited",
+      arrayBuffer: async () => new ArrayBuffer(0),
+    });
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ text: "hola" }),
+      text: async () => "",
+      arrayBuffer: async () => new ArrayBuffer(0),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(transcribeAudio("groq-test-key", audioFile())).resolves.toEqual({
+      text: "hola",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("no reintenta un 400 de Whisper", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 400,
+      headers: { get: () => null },
+      json: async () => ({}),
+      text: async () => "bad request",
+      arrayBuffer: async () => new ArrayBuffer(0),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(transcribeAudio("groq-test-key", audioFile())).resolves.toEqual({
+      error: "No se pudo transcribir el audio.",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("handleSpeech", () => {

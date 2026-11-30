@@ -310,6 +310,21 @@ describe("handleChat: camino feliz y errores", () => {
     expect(streamTextPrompts().some((p) => p.startsWith("Usuario:"))).toBe(true);
   });
 
+  it("pasa streamRetries: 2 a la llamada principal y a las de memoria y título", async () => {
+    const { supabase } = fakeSupabase();
+    authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
+
+    const response = await handleChat(chatRequest([longUserMessage]));
+    expect(response.status).toBe(200);
+    await finishPromise;
+
+    const calls = streamTextMock.mock.calls.map(
+      (call) => call[0] as { prompt?: string; streamRetries?: number },
+    );
+    expect(calls).toHaveLength(3);
+    expect(calls.every((call) => call.streamRetries === 2)).toBe(true);
+  });
+
   it("no genera título en el segundo turno, pero sí extrae recuerdos", async () => {
     const { supabase } = fakeSupabase();
     authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
