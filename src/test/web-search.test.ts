@@ -133,4 +133,11 @@ describe("createWebSearchTool", () => {
       results: [{ title: "T", url: "https://ejemplo.com", snippet: "c" }],
     });
   });
+
+  it("dice cuándo buscar, cuándo no y cómo citar la fuente", () => {
+    const tool = createWebSearchTool(KEY) as unknown as { description: string };
+    expect(tool.description).toContain("información actual o que cambia con el tiempo");
+    expect(tool.description).toContain("No busques para definiciones, fórmulas, cálculos");
+    expect(tool.description).toContain("escribe la fuente (nombre del sitio y su URL) junto al dato");
+  });
 });

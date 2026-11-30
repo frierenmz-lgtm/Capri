@@ -43,6 +43,12 @@ describe("custom instructions", () => {
     expect(prompt).toContain("pregúntalo en vez de suponerlo");
   });
 
+  it("la guía de búsqueda dice cuándo buscar, cuándo no y cómo citar", () => {
+    expect(BASE_SYSTEM).toContain("información actual o que cambia con el tiempo");
+    expect(BASE_SYSTEM).toContain("no busques para definiciones, fórmulas, cálculos");
+    expect(BASE_SYSTEM).toContain("cita la fuente con su nombre y su URL junto al dato");
+  });
+
   it("caps instructions at 2000 characters", () => {
     expect(pickInstructions("a".repeat(2500), "")).toHaveLength(MAX_INSTRUCTIONS);
   });

@@ -79,7 +79,7 @@ export async function searchWeb(query: string, apiKey: string | undefined): Prom
 export function createWebSearchTool(apiKey: string | undefined) {
   return tool({
     description:
-      "Busca información actual en la web: noticias, precios, clima, resultados deportivos, estrenos y cualquier dato reciente o que no sepas con seguridad. Usa la pregunta del usuario tal cual; si está en español, busca en español. Cita las URLs de los resultados al responder.",
+      "Busca en la web cuando la pregunta necesite información actual o que cambia con el tiempo: noticias de hoy o de esta semana, precios actuales, clima, resultados deportivos recientes, estrenos, fechas y eventos próximos, o un dato que no sepas con seguridad. No busques para definiciones, fórmulas, cálculos, conceptos que no cambian, ni preguntas sobre el usuario, sus recuerdos o sus archivos. Usa la pregunta del usuario tal cual; si está en español, busca en español. Cuando respondas con un dato de la búsqueda, escribe la fuente (nombre del sitio y su URL) junto al dato.",
     inputSchema: z.object({
       query: z.string().min(2).max(500).describe("La pregunta o tema a buscar en la web."),
     }),
