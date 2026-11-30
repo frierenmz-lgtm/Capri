@@ -125,7 +125,7 @@ export function repairWebSearchToolCall(
 export function createWebSearchTool(apiKey: string | undefined, fallbackQuery = "") {
   return tool({
     description:
-      "Busca en la web cuando la pregunta necesite información actual o que cambia con el tiempo: noticias de hoy o de esta semana, precios actuales, clima, resultados deportivos recientes, estrenos, fechas y eventos próximos, o un dato que no sepas con seguridad. No busques para definiciones, fórmulas, cálculos, conceptos que no cambian, ni preguntas sobre el usuario, sus recuerdos o sus archivos. Usa la pregunta del usuario tal cual; si está en español, busca en español. Llama con un solo parámetro, query, y ningún otro. Cuando respondas con un dato de la búsqueda, escribe la fuente (nombre del sitio y su URL) junto al dato.",
+      "Busca en la web cuando la pregunta necesite información actual o que cambia con el tiempo: noticias de hoy o de esta semana, precios actuales, clima, resultados deportivos recientes, estrenos, fechas y eventos próximos, o un dato que no sepas con seguridad. No busques para definiciones, fórmulas, cálculos, conceptos que no cambian, ni preguntas sobre el usuario, sus recuerdos o sus archivos. Usa la pregunta del usuario tal cual; si está en español, busca en español. Llama con un solo parámetro, query, y ningún otro. Usa esta herramienta una sola vez por pregunta: con los resultados de esa única búsqueda responde y cita la fuente, no vuelvas a buscar. Cuando respondas con un dato de la búsqueda, escribe la fuente (nombre del sitio y su URL) junto al dato.",
     inputSchema: z
       .object({
         query: z.string().min(2).max(500).optional().describe("La pregunta o tema a buscar en la web."),

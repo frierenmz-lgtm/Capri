@@ -47,6 +47,7 @@ describe("custom instructions", () => {
     expect(BASE_SYSTEM).toContain("información actual o que cambia con el tiempo");
     expect(BASE_SYSTEM).toContain("no busques para definiciones, fórmulas, cálculos");
     expect(BASE_SYSTEM).toContain("cita la fuente con su nombre y su URL junto al dato");
+    expect(BASE_SYSTEM).toContain("Busca una sola vez por pregunta");
   });
 
   it("caps instructions at 2000 characters", () => {

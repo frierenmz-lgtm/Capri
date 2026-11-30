@@ -193,6 +193,7 @@ describe("createWebSearchTool", () => {
     expect(tool.description).toContain("No busques para definiciones, fórmulas, cálculos");
     expect(tool.description).toContain("escribe la fuente (nombre del sitio y su URL) junto al dato");
     expect(tool.description).toContain("un solo parámetro, query, y ningún otro");
+    expect(tool.description).toContain("una sola vez por pregunta");
   });
 
   it("el esquema acepta campos de más y no exige query", async () => {
