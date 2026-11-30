@@ -49,8 +49,10 @@ function toolCallStream(toolCallId: string) {
   });
 }
 
-/** Stub model: searches on every step unless the step forces text-only. */
-function searchingModel(state: { calls: number; choices: unknown[] }) {
+/** Stub model: searches on every step while the tool is available — like
+ * gpt-oss-120b on Groq, it calls the tool even when toolChoice is "none",
+ * and answers with text only when the request carries no tools at all. */
+function searchingModel(state: { calls: number; choices: unknown[]; tools: unknown[] }) {
   const model = {
     specificationVersion: "v4",
     provider: "test",
@@ -58,11 +60,12 @@ function searchingModel(state: { calls: number; choices: unknown[] }) {
     doGenerate: async () => {
       throw new Error("doGenerate no usado");
     },
-    doStream: async (options: { toolChoice?: { type: string } }) => {
+    doStream: async (options: { toolChoice?: { type: string }; tools?: unknown[] }) => {
       state.calls++;
       state.choices.push(options.toolChoice);
+      state.tools.push(options.tools);
       const stream =
-        options.toolChoice?.type === "none"
+        !options.tools?.length
           ? textStream("Estas son las noticias de hoy en México.")
           : toolCallStream(`call-${state.calls}`);
       return {
@@ -101,7 +104,7 @@ describe("prepareStep fuerza el texto final", () => {
 
   it("con createChatPrepareStep el modelo busca dos veces y luego responde con texto", async () => {
     const fetchMock = stubTavily();
-    const state = { calls: 0, choices: [] as unknown[] };
+    const state = { calls: 0, choices: [] as unknown[], tools: [] as unknown[] };
     const result = streamText({
       model: searchingModel(state),
       prompt: "¿Cuáles son las noticias más importantes de hoy en México?",
@@ -116,13 +119,15 @@ describe("prepareStep fuerza el texto final", () => {
     });
     await expect(result.text).resolves.toBe("Estas son las noticias de hoy en México.");
     expect(state.calls).toBe(3);
-    expect(state.choices[2]).toEqual({ type: "none" });
+    expect(state.tools[0]).toHaveLength(1);
+    // Con activeTools [] el SDK no pasa herramientas al modelo en el paso 3.
+    expect(state.tools[2]).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("sin prepareStep el modelo gasta los 3 pasos buscando y no produce texto (el fallo original)", async () => {
     stubTavily();
-    const state = { calls: 0, choices: [] as unknown[] };
+    const state = { calls: 0, choices: [] as unknown[], tools: [] as unknown[] };
     const result = streamText({
       model: searchingModel(state),
       prompt: "¿Cuáles son las noticias más importantes de hoy en México?",
@@ -138,18 +143,43 @@ describe("prepareStep fuerza el texto final", () => {
     expect(state.calls).toBe(3);
   });
 
-  it("createChatPrepareStep no fuerza texto cuando no hay herramienta de búsqueda", async () => {
+  it("forzar texto con toolChoice none no funciona: el modelo busca igual y el paso falla (lo visto en vivo)", async () => {
+    stubTavily();
+    const state = { calls: 0, choices: [] as unknown[], tools: [] as unknown[] };
+    const result = streamText({
+      model: searchingModel(state),
+      prompt: "¿Cuáles son las noticias más importantes de hoy en México?",
+      tools: {
+        [WEB_SEARCH_TOOL_NAME]: createWebSearchTool(
+          "tvly-test-key",
+          "¿Cuáles son las noticias más importantes de hoy en México?",
+        ),
+      },
+      stopWhen: stepCountIs(3),
+      // El intento anterior: forzar texto con toolChoice "none" en el paso 3.
+      prepareStep: async ({ stepNumber }: { stepNumber: number }) =>
+        stepNumber >= 2 ? { toolChoice: "none" as const } : {},
+    });
+    // El modelo llama a la herramienta aunque toolChoice sea none; el SDK
+    // convierte eso en error del stream y no hay texto (en producción el
+    // streamRetries reintentó el paso 2 veces y falló igual).
+    await expect(result.text).resolves.toBe("");
+    await expect(result.finishReason).resolves.toBe("error");
+    expect(state.calls).toBe(3);
+  });
+
+  it("createChatPrepareStep no quita la herramienta cuando no hay búsqueda", async () => {
     const prepareStep = createChatPrepareStep(false);
     await expect(prepareStep({ stepNumber: 2 } as never)).resolves.toEqual({});
     await expect(prepareStep({ stepNumber: 0 } as never)).resolves.toEqual({});
   });
 
-  it("createChatPrepareStep deja buscar en los dos primeros pasos", async () => {
+  it("createChatPrepareStep deja buscar en los dos primeros pasos y quita la herramienta en el último", async () => {
     const prepareStep = createChatPrepareStep(true);
     await expect(prepareStep({ stepNumber: 0 } as never)).resolves.toEqual({});
     await expect(prepareStep({ stepNumber: 1 } as never)).resolves.toEqual({});
     await expect(prepareStep({ stepNumber: 2 } as never)).resolves.toEqual({
-      toolChoice: "none",
+      activeTools: [],
     });
   });
 });

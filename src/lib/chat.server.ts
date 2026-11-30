@@ -69,17 +69,20 @@ const MAX_CHAT_STEPS = 3;
  * ends with no text at all (only tool calls are saved, and the user sees an
  * empty reply). So at most two searches happen per turn.
  *
- * Note the string form `"none"`: the SDK's prepareToolChoice reads an object
- * form as a specific-tool choice (`{ type: "tool", toolName }`), so passing
- * `{ type: "none" }` breaks the step instead of forcing text.
+ * The last step removes the search tool from the request entirely
+ * (`activeTools: []`). Forcing text with `toolChoice: "none"` does NOT work
+ * with gpt-oss-120b on Groq: the model calls the tool anyway on the final
+ * step and the SDK turns that into a stream error ("Tool choice is none, but
+ * model called a tool", seen live 2026-11-30 00:38 CST with 2 retries). With
+ * no tool in the request the model cannot call one and must answer with text.
  */
 export function createChatPrepareStep(hasSearchTool: boolean) {
   return async ({
     stepNumber,
   }: {
     stepNumber: number;
-  }): Promise<{ toolChoice?: "none" }> =>
-    hasSearchTool && stepNumber >= MAX_CHAT_STEPS - 1 ? { toolChoice: "none" } : {};
+  }): Promise<{ activeTools?: (typeof WEB_SEARCH_TOOL_NAME)[] }> =>
+    hasSearchTool && stepNumber >= MAX_CHAT_STEPS - 1 ? { activeTools: [] } : {};
 }
 
 export async function handleChat(request: Request) {
