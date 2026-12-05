@@ -1,13 +1,13 @@
 import { createFileRoute, Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { GraduationCap, Loader2, Folder, FolderPlus, Menu, Pin, Plus, Search, Settings, Sparkles, Trash2, X } from "lucide-react";
+import { GraduationCap, Loader2, Folder, FolderPlus, Menu, Pin, Plus, Search, SearchX, Settings, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { createThread, deleteThread, saveDefaultInstructions, saveThreadPinned, settingsQuery, splitPinned, threadsQuery, type Thread } from "@/lib/threads";
 import { createProject, deleteProject, projectsQuery } from "@/lib/projects";
 import { MIN_SEARCH, matchesTerm, messageSearchQuery, splitHighlight, stripMarkdown } from "@/lib/search";
-import { KiriAvatar, Mascot } from "@/components/mascot";
+import { LogoMark } from "@/components/logo";
 import { InstructionsDialog } from "@/components/instructions-dialog";
 import { SettingsDialog } from "@/components/settings-dialog";
 import { Button } from "@/components/ui/button";
@@ -240,7 +240,7 @@ function ChatLayout() {
       >
         <div className="flex items-center justify-between p-4">
           <Link to="/" className="flex items-center gap-2">
-            <KiriAvatar className="size-7" />
+            <LogoMark className="size-7" />
             <span className="font-display text-xl font-semibold">Capri</span>
           </Link>
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setOpen(false)} aria-label="Cerrar">
@@ -356,7 +356,7 @@ function ChatLayout() {
               )}
               {!deep.isFetching && messageHits.length === 0 && (
                 <div className="px-3 py-2">
-                  <Mascot state="surprised" className="w-12" />
+                  <SearchX className="size-6 text-muted-foreground" />
                   <p className="mt-2 text-sm text-muted-foreground">
                     {visible.length === 0 ? "Sin resultados." : "Ningún mensaje más contiene esa palabra."}
                   </p>
@@ -383,7 +383,7 @@ function ChatLayout() {
           )}
           {q && !deepActive && visible.length === 0 && (
             <div className="px-3 py-2">
-              <Mascot state="surprised" className="w-12" />
+              <SearchX className="size-6 text-muted-foreground" />
               <p className="mt-2 text-sm text-muted-foreground">Sin resultados.</p>
             </div>
           )}
@@ -432,7 +432,7 @@ function ChatLayout() {
           <Button variant="ghost" size="icon" onClick={() => setOpen(true)} aria-label="Conversaciones">
             <Menu />
           </Button>
-          <KiriAvatar className="size-6" />
+          <LogoMark className="size-6" />
           <span className="font-display text-lg font-semibold">Capri</span>
         </header>
         <Outlet />

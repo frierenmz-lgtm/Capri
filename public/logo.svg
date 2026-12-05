@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Capri">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9a84b8" />
+      <stop offset="1" stop-color="#4b3f5c" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#g)" />
+  <circle cx="32" cy="30" r="13" fill="none" stroke="#fff" stroke-width="5.5" stroke-dasharray="63.68 18" stroke-dashoffset="-19.17" />
+  <polygon points="34,41 48,49 41,37" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round" />
+</svg>

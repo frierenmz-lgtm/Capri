@@ -18,6 +18,7 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Square,
+  TriangleAlert,
   Volume2,
   X,
 } from "lucide-react";
@@ -42,7 +43,7 @@ import {
   attachmentKind,
   imagePath,
 } from "@/lib/images";
-import { Mascot } from "@/components/mascot";
+import { LogoMark } from "@/components/logo";
 import { InstructionsDialog } from "@/components/instructions-dialog";
 import { ShareDialog } from "@/components/share-dialog";
 import { Button } from "@/components/ui/button";
@@ -293,7 +294,7 @@ function ChatWindow({
         <ConversationContent className="mx-auto w-full max-w-3xl">
           {messages.length === 0 ? (
             <ConversationEmptyState
-              icon={<Mascot state="idle" className="w-24" />}
+              icon={<LogoMark className="size-24" />}
               title="Hola, soy Capri"
               description="Pregúntame lo que quieras. Respondo breve y en español."
             />
@@ -317,12 +318,12 @@ function ChatWindow({
           )}
           {status === "submitted" && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Mascot state="peeking" className="w-8 animate-pulse" /> Capri está pensando…
+              <Loader2 className="size-4 animate-spin" /> Capri está pensando…
             </div>
           )}
           {status === "error" && lastIsUser && (
             <div className="flex items-center gap-3 self-start">
-              <Mascot state="grumpy" className="w-10" />
+              <TriangleAlert className="size-5 text-destructive" />
               <Button variant="outline" size="sm" className="gap-1.5" onClick={() => retry()}>
                 <RefreshCw className="size-4" /> Reintentar
               </Button>

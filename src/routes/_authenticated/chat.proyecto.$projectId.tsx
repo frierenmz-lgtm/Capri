@@ -6,6 +6,7 @@ import {
   FileText,
   FolderOpen,
   GraduationCap,
+  MessagesSquare,
   Plus,
   SlidersHorizontal,
   Trash2,
@@ -25,7 +26,6 @@ import {
   validateProjectFileUploads,
 } from "@/lib/projects";
 import { InstructionsDialog } from "@/components/instructions-dialog";
-import { Mascot } from "@/components/mascot";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/chat/proyecto/$projectId")({
@@ -259,7 +259,7 @@ function ProjectPage() {
         ))}
         {files.length === 0 && (
           <li className="flex flex-col items-center px-1 py-4 text-center">
-            <Mascot state="lying" className="w-24" />
+            <FolderOpen className="size-10 text-muted-foreground" />
             <p className="mt-2 text-sm text-muted-foreground">Sin archivos todavía.</p>
           </li>
         )}
@@ -282,7 +282,7 @@ function ProjectPage() {
         ))}
         {threads.length === 0 && (
           <li className="flex flex-col items-center px-1 py-4 text-center">
-            <Mascot state="standing" className="w-24" />
+            <MessagesSquare className="size-10 text-muted-foreground" />
             <p className="mt-2 text-sm text-muted-foreground">Sin conversaciones todavía.</p>
           </li>
         )}

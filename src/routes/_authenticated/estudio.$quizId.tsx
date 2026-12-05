@@ -1,11 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, CircleCheck, CircleHelp, RotateCcw, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
 import { finishQuiz, quizQuery, saveAnswer, type StudyQuestion } from "@/lib/study";
 import { scoreQuiz } from "@/lib/study-quiz";
-import { Mascot } from "@/components/mascot";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -52,7 +51,7 @@ function QuizRunner() {
   if (data && !quiz) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10">
-        <Mascot state="confused" className="w-24" />
+        <CircleHelp className="size-10 text-muted-foreground" />
         <p className="mt-4 text-lg font-medium">Cuestionario no encontrado.</p>
         <Link to="/estudio" className="mt-2 inline-block text-sm text-primary">
           Volver a modo estudio
@@ -164,10 +163,13 @@ function Results({
         <ArrowLeft className="size-4" /> Modo estudio
       </Link>
       <h1 className="mt-4 text-xl font-semibold">{topic}</h1>
-      <Mascot
-        state={correct === total ? "excited" : correct >= total / 2 ? "happy" : "success"}
-        className="mt-4 w-28"
-      />
+      {correct === total ? (
+        <Trophy className="mt-4 size-12 text-primary" />
+      ) : correct >= total / 2 ? (
+        <CircleCheck className="mt-4 size-12 text-primary" />
+      ) : (
+        <BookOpen className="mt-4 size-12 text-muted-foreground" />
+      )}
       <p className="mt-2 text-3xl font-bold">
         {correct} de {total}
       </p>
