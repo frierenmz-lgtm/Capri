@@ -60,6 +60,28 @@ console.error = (...args: unknown[]) => {
     return describeError(arg);
   });
   originalConsoleError(...expanded);
+  // Persist server errors to Supabase (fire-and-forget; never blocks the
+  // request). The area is the label the call site already passes as its first
+  // string argument ("chat stream error", "save user message", ...).
+  // Dynamic import keeps the service-role client out of the static import
+  // graph; persistErrorLog never throws or logs, so this cannot recurse into
+  // the wrapper. In serverless the insert may be dropped when the function
+  // freezes after responding — the Vercel log still holds the error.
+  const firstError = args.find(isErrorLike);
+  const label = typeof args[0] === "string" && args[0] ? args[0] : "server";
+  const message = firstError
+    ? describeError(firstError)
+    : expanded.map((a) => (typeof a === "string" ? a : safeStringify(a))).join(" ");
+  void import("./error-log.server")
+    .then((m) =>
+      m.persistErrorLog({
+        area: label,
+        message,
+        stack: firstError ? describeError(firstError) : null,
+        source: "server",
+      }),
+    )
+    .catch(() => {});
 };
 
 if (typeof globalThis.addEventListener === "function") {

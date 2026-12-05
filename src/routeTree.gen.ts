@@ -17,6 +17,7 @@ import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } fr
 import { Route as AuthenticatedChatRouteImport } from './routes/_authenticated/chat'
 import { Route as AuthenticatedEstudioRouteImport } from './routes/_authenticated/estudio'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as ApiLogErrorRouteImport } from './routes/api/log-error'
 import { Route as ApiSpeechRouteImport } from './routes/api/speech'
 import { Route as ApiStudyRouteImport } from './routes/api/study'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
@@ -66,6 +67,11 @@ const AuthenticatedEstudioRoute = AuthenticatedEstudioRouteImport.update({
 const ApiChatRoute = ApiChatRouteImport.update({
   id: '/api/chat',
   path: '/api/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLogErrorRoute = ApiLogErrorRouteImport.update({
+  id: '/api/log-error',
+  path: '/api/log-error',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSpeechRoute = ApiSpeechRouteImport.update({
@@ -130,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/chat': typeof AuthenticatedChatRouteWithChildren
   '/estudio': typeof AuthenticatedEstudioRouteWithChildren
   '/api/chat': typeof ApiChatRoute
+  '/api/log-error': typeof ApiLogErrorRoute
   '/api/speech': typeof ApiSpeechRoute
   '/api/study': typeof ApiStudyRoute
   '/api/transcribe': typeof ApiTranscribeRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByTo {
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/estudio': typeof AuthenticatedEstudioRouteWithChildren
   '/api/chat': typeof ApiChatRoute
+  '/api/log-error': typeof ApiLogErrorRoute
   '/api/speech': typeof ApiSpeechRoute
   '/api/study': typeof ApiStudyRoute
   '/api/transcribe': typeof ApiTranscribeRoute
@@ -169,6 +177,7 @@ export interface FileRoutesById {
   '/_authenticated/chat': typeof AuthenticatedChatRouteWithChildren
   '/_authenticated/estudio': typeof AuthenticatedEstudioRouteWithChildren
   '/api/chat': typeof ApiChatRoute
+  '/api/log-error': typeof ApiLogErrorRoute
   '/api/speech': typeof ApiSpeechRoute
   '/api/study': typeof ApiStudyRoute
   '/api/transcribe': typeof ApiTranscribeRoute
@@ -190,6 +199,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/estudio'
     | '/api/chat'
+    | '/api/log-error'
     | '/api/speech'
     | '/api/study'
     | '/api/transcribe'
@@ -208,6 +218,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource'
     | '/estudio'
     | '/api/chat'
+    | '/api/log-error'
     | '/api/speech'
     | '/api/study'
     | '/api/transcribe'
@@ -228,6 +239,7 @@ export interface FileRouteTypes {
     | '/_authenticated/chat'
     | '/_authenticated/estudio'
     | '/api/chat'
+    | '/api/log-error'
     | '/api/speech'
     | '/api/study'
     | '/api/transcribe'
@@ -247,6 +259,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiLogErrorRoute: typeof ApiLogErrorRoute
   ApiSpeechRoute: typeof ApiSpeechRoute
   ApiStudyRoute: typeof ApiStudyRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
@@ -310,6 +323,13 @@ declare module '@tanstack/react-router' {
       path: '/api/chat'
       fullPath: '/api/chat'
       preLoaderRoute: typeof ApiChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/log-error': {
+      id: '/api/log-error'
+      path: '/api/log-error'
+      fullPath: '/api/log-error'
+      preLoaderRoute: typeof ApiLogErrorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/speech': {
@@ -435,6 +455,7 @@ const rootRouteChildren: RootRouteChildren = {
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiLogErrorRoute: ApiLogErrorRoute,
   ApiSpeechRoute: ApiSpeechRoute,
   ApiStudyRoute: ApiStudyRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,

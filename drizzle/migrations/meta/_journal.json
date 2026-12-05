@@ -127,6 +127,13 @@
       "when": 1796510038957,
       "tag": "0017_user_settings_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796513843120,
+      "tag": "0018_error_logs",
+      "breakpoints": true
     }
   ]
 }

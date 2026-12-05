@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { installClientErrorReporting, reportClientError } from "../lib/client-error-reporting";
 import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -42,6 +43,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    reportClientError(error, "root_error_boundary");
   }, [error]);
 
   return (
@@ -141,6 +143,12 @@ function RootComponent() {
     navigator.serviceWorker.register("/sw.js").catch((error) => {
       console.error("service worker registration", error);
     });
+  }, []);
+
+  // Browser errors went nowhere in production (the Lovable hooks above only
+  // exist inside the editor preview); capture them into error_logs instead.
+  useEffect(() => {
+    installClientErrorReporting();
   }, []);
 
   return (

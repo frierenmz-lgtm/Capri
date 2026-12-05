@@ -105,6 +105,12 @@ export type Database = {
         Update: { id?: string; user_id?: string; category?: string; content?: string; created_at?: string; updated_at?: string; importance?: number; source?: string; expires_at?: string | null }
         Relationships: []
       }
+      error_logs: {
+        Row: { id: string; created_at: string; user_id: string | null; source: string; area: string; message: string; stack: string | null; route: string | null }
+        Insert: { id?: string; created_at?: string; user_id?: string | null; source: string; area: string; message: string; stack?: string | null; route?: string | null }
+        Update: { id?: string; created_at?: string; user_id?: string | null; source?: string; area?: string; message?: string; stack?: string | null; route?: string | null }
+        Relationships: []
+      }
       user_settings: {
         Row: {
           default_instructions: string
