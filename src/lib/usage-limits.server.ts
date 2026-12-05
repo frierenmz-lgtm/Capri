@@ -2,11 +2,15 @@ import type { UserClient } from "./auth-request.server";
 import {
   MAX_CHAT_MESSAGES_PER_DAY,
   MAX_CHAT_MESSAGES_PER_MINUTE,
+  MAX_STUDY_GENERATIONS_PER_DAY,
+  MAX_VOICE_ACTIONS_PER_DAY,
   burstLimitMessage,
   dailyLimitMessage,
   isBurstLimitReached,
   isDailyLimitReached,
+  studyLimitMessage,
   usageDayKey,
+  voiceLimitMessage,
 } from "./usage-limits";
 
 export class ChatUsageLimitError extends Error {
@@ -74,4 +78,78 @@ export async function recordChatUsage(supabase: UserClient): Promise<void> {
     p_web_searches: 0,
   });
   if (error) console.error("record chat usage", error);
+}
+
+/**
+ * Checks the per-user daily cap for study quiz generations before the model
+ * is called. Throws ChatUsageLimitError (429) when the cap is hit. A read
+ * failure fails open, like the chat check.
+ */
+export async function checkStudyUsage(supabase: UserClient, userId: string): Promise<void> {
+  try {
+    const { data, error } = await supabase
+      .from("usage_daily")
+      .select("study_generations")
+      .eq("user_id", userId)
+      .eq("day", usageDayKey())
+      .maybeSingle();
+    if (error) throw error;
+    if (
+      isDailyLimitReached(data?.study_generations ?? 0, MAX_STUDY_GENERATIONS_PER_DAY)
+    ) {
+      throw new ChatUsageLimitError(studyLimitMessage(MAX_STUDY_GENERATIONS_PER_DAY));
+    }
+  } catch (e) {
+    if (e instanceof ChatUsageLimitError) throw e;
+    console.error("check study usage", e);
+  }
+}
+
+/** Records one generated quiz in `usage_daily`. A failure only logs. */
+export async function recordStudyUsage(supabase: UserClient): Promise<void> {
+  try {
+    const { error } = await supabase.rpc("increment_usage_daily", {
+      p_day: usageDayKey(),
+      p_study_generations: 1,
+    });
+    if (error) console.error("record study usage", error);
+  } catch (e) {
+    console.error("record study usage", e);
+  }
+}
+
+/**
+ * Checks the per-user daily cap for voice actions (speech + transcribe share
+ * one counter) before Groq is called. Throws ChatUsageLimitError (429) when
+ * the cap is hit. A read failure fails open, like the chat check.
+ */
+export async function checkVoiceUsage(supabase: UserClient, userId: string): Promise<void> {
+  try {
+    const { data, error } = await supabase
+      .from("usage_daily")
+      .select("voice_actions")
+      .eq("user_id", userId)
+      .eq("day", usageDayKey())
+      .maybeSingle();
+    if (error) throw error;
+    if (isDailyLimitReached(data?.voice_actions ?? 0, MAX_VOICE_ACTIONS_PER_DAY)) {
+      throw new ChatUsageLimitError(voiceLimitMessage(MAX_VOICE_ACTIONS_PER_DAY));
+    }
+  } catch (e) {
+    if (e instanceof ChatUsageLimitError) throw e;
+    console.error("check voice usage", e);
+  }
+}
+
+/** Records one voice action in `usage_daily`. A failure only logs. */
+export async function recordVoiceUsage(supabase: UserClient): Promise<void> {
+  try {
+    const { error } = await supabase.rpc("increment_usage_daily", {
+      p_day: usageDayKey(),
+      p_voice_actions: 1,
+    });
+    if (error) console.error("record voice usage", error);
+  } catch (e) {
+    console.error("record voice usage", e);
+  }
 }

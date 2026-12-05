@@ -113,6 +113,20 @@
       "when": 1795889325173,
       "tag": "0015_usage_daily",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796510037957,
+      "tag": "0016_usage_counters",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796510038957,
+      "tag": "0017_user_settings_delete",
+      "breakpoints": true
     }
   ]
 }

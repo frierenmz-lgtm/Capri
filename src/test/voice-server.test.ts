@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { UserClient } from "@/lib/auth-request.server";
 import { MAX_TRANSCRIPT_CHARS } from "@/lib/voice-limits";
 
 const authenticateMock = vi.hoisted(() => vi.fn());
@@ -10,6 +11,7 @@ vi.mock("@/lib/auth-request.server", async (importOriginal) => ({
 
 import {
   handleSpeech,
+  handleTranscribe,
   parseTranscriptionResponse,
   transcribeAudio,
   wavToPcm24k,
@@ -270,5 +272,73 @@ describe("handleSpeech", () => {
     const res = await handleSpeech(speechRequest());
     expect(res.status).toBe(502);
     expect(await res.text()).toContain("No se pudo generar el audio");
+  });
+});
+
+describe("límites de uso de voz", () => {
+  function voiceUsageSupabase(voiceActions: number) {
+    const maybeSingle = vi.fn(async () => ({
+      data: { voice_actions: voiceActions },
+      error: null,
+    }));
+    const rpc = vi.fn(async () => ({ error: null }));
+    const from = vi.fn(() => ({
+      select: () => ({ eq: () => ({ eq: () => ({ maybeSingle }) }) }),
+    }));
+    return { supabase: { from, rpc } as unknown as UserClient, rpc };
+  }
+
+  function transcribeRequest() {
+    const form = new FormData();
+    form.append("file", audioFile());
+    return new Request("http://localhost/api/transcribe", {
+      method: "POST",
+      headers: { authorization: "Bearer test" },
+      body: form,
+    });
+  }
+
+  beforeEach(() => {
+    authenticateMock.mockReset();
+    vi.stubEnv("GROQ_API_KEY", "groq-test-key");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("devuelve 429 en lectura sin llamar a Groq al llegar a 50 acciones", async () => {
+    const { supabase } = voiceUsageSupabase(50);
+    authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await handleSpeech(speechRequest());
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("50") });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("devuelve 429 en transcripción sin llamar a Groq al llegar a 50 acciones", async () => {
+    const { supabase } = voiceUsageSupabase(50);
+    authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await handleTranscribe(transcribeRequest());
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("50") });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("registra la acción de voz en usage_daily al leer un texto", async () => {
+    const { supabase, rpc } = voiceUsageSupabase(0);
+    authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
+    stubGroq({ ok: true, status: 200, arrayBuffer: buildWav().buffer as ArrayBuffer });
+    const res = await handleSpeech(speechRequest());
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("increment_usage_daily", {
+      p_day: expect.any(String),
+      p_voice_actions: 1,
+    });
   });
 });

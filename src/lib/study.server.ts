@@ -11,6 +11,11 @@ import { IMAGE_SCHEME, attachmentKind, ownsImagePath } from "./images";
 import { DEFAULT_CHAT_MODEL } from "./models";
 import { budgetProjectTexts, projectFileText, selectProjectFiles } from "./project-context";
 import { MAX_QUIZ_QUESTIONS, MIN_QUIZ_QUESTIONS, parseQuizJson } from "./study-quiz";
+import {
+  ChatUsageLimitError,
+  checkStudyUsage,
+  recordStudyUsage,
+} from "./usage-limits.server";
 
 /**
  * POST /api/study — generates a multiple-choice quiz from a project's text
@@ -22,6 +27,15 @@ export async function handleStudyGenerate(request: Request) {
   const auth = await authenticate(request);
   if ("error" in auth) return auth.error;
   const { supabase, userId } = auth;
+
+  // Usage limits run before any model work: a user over the cap never reaches Groq.
+  try {
+    await checkStudyUsage(supabase, userId);
+  } catch (e) {
+    const error = e instanceof Error ? e : new Error("Límite de uso alcanzado.");
+    const status = e instanceof ChatUsageLimitError ? e.status : 500;
+    return json(status, error.message);
+  }
 
   let body: unknown;
   try {
@@ -184,5 +198,6 @@ export async function handleStudyGenerate(request: Request) {
     await supabase.from("study_quizzes").delete().eq("id", quiz.id);
     return json(500, "No se pudo guardar el cuestionario.");
   }
+  await recordStudyUsage(supabase);
   return Response.json({ quizId: quiz.id });
 }

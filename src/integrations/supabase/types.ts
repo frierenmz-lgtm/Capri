@@ -280,19 +280,25 @@ export type Database = {
         Row: {
           chat_messages: number
           day: string
+          study_generations: number
           user_id: string
+          voice_actions: number
           web_searches: number
         }
         Insert: {
           chat_messages?: number
           day: string
+          study_generations?: number
           user_id?: string
+          voice_actions?: number
           web_searches?: number
         }
         Update: {
           chat_messages?: number
           day?: string
+          study_generations?: number
           user_id?: string
+          voice_actions?: number
           web_searches?: number
         }
         Relationships: []
@@ -313,7 +319,13 @@ export type Database = {
         }[]
       }
       increment_usage_daily: {
-        Args: { p_day: string; p_chat_messages: number; p_web_searches: number }
+        Args: {
+          p_day: string
+          p_chat_messages?: number
+          p_web_searches?: number
+          p_study_generations?: number
+          p_voice_actions?: number
+        }
         Returns: undefined
       }
     }

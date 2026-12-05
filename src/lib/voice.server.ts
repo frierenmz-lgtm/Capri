@@ -2,6 +2,11 @@ import { authenticate, json } from "./auth-request.server";
 import { readBoundedBody } from "./bounded-body";
 import { fetchWithRetry } from "./retry";
 import {
+  ChatUsageLimitError,
+  checkVoiceUsage,
+  recordVoiceUsage,
+} from "./usage-limits.server";
+import {
   MAX_AUDIO_BYTES,
   MAX_SPEECH_CHARS,
   MAX_TRANSCRIPT_CHARS,
@@ -100,6 +105,15 @@ function pcmToBase64(pcm: Int16Array): string {
 export async function handleSpeech(request: Request) {
   const auth = await authenticate(request);
   if ("error" in auth) return auth.error;
+  const { supabase, userId } = auth;
+  // Usage limits run before any Groq work: a user over the cap never reaches Groq.
+  try {
+    await checkVoiceUsage(supabase, userId);
+  } catch (e) {
+    const error = e instanceof Error ? e : new Error("Límite de uso alcanzado.");
+    const status = e instanceof ChatUsageLimitError ? e.status : 500;
+    return json(status, error.message);
+  }
   if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
     return json(415, "Formato de solicitud no válido.");
   }
@@ -150,6 +164,7 @@ export async function handleSpeech(request: Request) {
   }
   // Groq TTS answers with a WAV file; the client expects OpenAI-style SSE
   // deltas with base64 PCM, so re-emit the audio in chunks.
+  await recordVoiceUsage(supabase);
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       // Chunks must stay a multiple of 4 chars so each one is valid base64.
@@ -235,6 +250,15 @@ export async function transcribeAudio(
 export async function handleTranscribe(request: Request) {
   const auth = await authenticate(request);
   if ("error" in auth) return auth.error;
+  const { supabase, userId } = auth;
+  // Usage limits run before any Groq work: a user over the cap never reaches Groq.
+  try {
+    await checkVoiceUsage(supabase, userId);
+  } catch (e) {
+    const error = e instanceof Error ? e : new Error("Límite de uso alcanzado.");
+    const status = e instanceof ChatUsageLimitError ? e.status : 500;
+    return json(status, error.message);
+  }
   const contentType = request.headers.get("content-type") ?? "";
   if (
     !contentType.toLowerCase().startsWith("multipart/form-data;") ||
@@ -269,6 +293,7 @@ export async function handleTranscribe(request: Request) {
   }
   if ("error" in result) return json(502, result.error);
   const text = result.text;
+  await recordVoiceUsage(supabase);
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(sseEvent({ type: "transcript.text.delta", delta: text }));

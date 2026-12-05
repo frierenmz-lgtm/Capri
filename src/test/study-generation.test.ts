@@ -33,17 +33,20 @@ const validQuiz = JSON.stringify({
   ],
 });
 
-function fakeSupabase() {
+function fakeSupabase(studyGenerations = 0) {
   const builder: Record<string, (...args: never[]) => unknown> = {};
   builder["select"] = () => builder;
   builder["eq"] = () => builder;
   builder["insert"] = () => builder;
   builder["single"] = () => Promise.resolve({ data: { id: "quiz-1" }, error: null });
+  builder["maybeSingle"] = () =>
+    Promise.resolve({ data: { study_generations: studyGenerations }, error: null });
   builder["then"] = (resolve: (value: unknown) => void) => {
     resolve({ error: null });
   };
   const from = (_table: string) => builder;
-  return { supabase: { from } as unknown as UserClient };
+  const rpc = vi.fn(async () => ({ error: null }));
+  return { supabase: { from, rpc } as unknown as UserClient, rpc };
 }
 
 describe("generación de cuestionarios por tema", () => {
@@ -76,5 +79,39 @@ describe("generación de cuestionarios por tema", () => {
     expect(
       (streamTextMock.mock.calls[0]?.[0] as { streamRetries?: number }).streamRetries,
     ).toBe(2);
+  });
+
+  it("devuelve 429 y no llama al modelo al llegar a 20 cuestionarios en el día", async () => {
+    const { supabase } = fakeSupabase(20);
+    authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
+    const request = new Request("http://localhost/api/study", {
+      method: "POST",
+      headers: { authorization: "Bearer <redacted>", "content-type": "application/json" },
+      body: JSON.stringify({ topic: "Vigas de concreto", count: 5 }),
+    });
+
+    const response = await handleStudyGenerate(request);
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("20") });
+    expect(streamTextMock).not.toHaveBeenCalled();
+  });
+
+  it("registra la generación en usage_daily al guardar el cuestionario", async () => {
+    const { supabase, rpc } = fakeSupabase(0);
+    authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
+    const request = new Request("http://localhost/api/study", {
+      method: "POST",
+      headers: { authorization: "Bearer <redacted>", "content-type": "application/json" },
+      body: JSON.stringify({ topic: "Vigas de concreto", count: 5 }),
+    });
+
+    const response = await handleStudyGenerate(request);
+
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("increment_usage_daily", {
+      p_day: expect.any(String),
+      p_study_generations: 1,
+    });
   });
 });

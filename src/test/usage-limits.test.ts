@@ -3,16 +3,24 @@ import type { UserClient } from "@/lib/auth-request.server";
 import {
   MAX_CHAT_MESSAGES_PER_DAY,
   MAX_CHAT_MESSAGES_PER_MINUTE,
+  MAX_STUDY_GENERATIONS_PER_DAY,
+  MAX_VOICE_ACTIONS_PER_DAY,
   burstLimitMessage,
   dailyLimitMessage,
   isBurstLimitReached,
   isDailyLimitReached,
+  studyLimitMessage,
   usageDayKey,
+  voiceLimitMessage,
 } from "@/lib/usage-limits";
 import {
   ChatUsageLimitError,
   checkChatUsage,
+  checkStudyUsage,
+  checkVoiceUsage,
   recordChatUsage,
+  recordStudyUsage,
+  recordVoiceUsage,
 } from "@/lib/usage-limits.server";
 
 function usageClient(opts: {
@@ -21,15 +29,24 @@ function usageClient(opts: {
   burst?: number;
   burstError?: boolean;
   rpcError?: boolean;
+  study?: number;
+  voice?: number;
 }) {
   const rpc = vi.fn(async () => ({
     error: opts.rpcError ? new Error("rpc falló") : null,
   }));
   const maybeSingle = vi.fn(async () => ({
     data:
-      opts.dailyError || opts.daily === null || opts.daily === undefined
+      opts.dailyError ||
+      ((opts.daily === null || opts.daily === undefined) &&
+        opts.study === undefined &&
+        opts.voice === undefined)
         ? null
-        : { chat_messages: opts.daily },
+        : {
+            chat_messages: opts.daily ?? 0,
+            study_generations: opts.study ?? 0,
+            voice_actions: opts.voice ?? 0,
+          },
     error: opts.dailyError ? new Error("lectura falló") : null,
   }));
   const gte = vi.fn(async () => ({
@@ -115,5 +132,68 @@ describe("límites de uso", () => {
   it("si el RPC falla, registrar no rompe el turno", async () => {
     const { supabase } = usageClient({ rpcError: true });
     await expect(recordChatUsage(supabase)).resolves.toBeUndefined();
+  });
+
+  it("el tope diario de estudio es 20 y el de voz es 50", () => {
+    expect(MAX_STUDY_GENERATIONS_PER_DAY).toBe(20);
+    expect(MAX_VOICE_ACTIONS_PER_DAY).toBe(50);
+    expect(isDailyLimitReached(19, MAX_STUDY_GENERATIONS_PER_DAY)).toBe(false);
+    expect(isDailyLimitReached(20, MAX_STUDY_GENERATIONS_PER_DAY)).toBe(true);
+    expect(isDailyLimitReached(49, MAX_VOICE_ACTIONS_PER_DAY)).toBe(false);
+    expect(isDailyLimitReached(50, MAX_VOICE_ACTIONS_PER_DAY)).toBe(true);
+    expect(studyLimitMessage()).toContain("20");
+    expect(studyLimitMessage()).toContain("cuestionarios");
+    expect(voiceLimitMessage()).toContain("50");
+    expect(voiceLimitMessage()).toContain("voz");
+  });
+
+  it("bloquea con 429 al llegar a 20 cuestionarios en el día", async () => {
+    const { supabase } = usageClient({ study: 20 });
+    await expect(checkStudyUsage(supabase, "user-1")).rejects.toMatchObject({
+      name: "ChatUsageLimitError",
+      status: 429,
+    });
+    await expect(checkStudyUsage(supabase, "user-1")).rejects.toThrow("20");
+  });
+
+  it("bloquea con 429 al llegar a 50 acciones de voz en el día", async () => {
+    const { supabase } = usageClient({ voice: 50 });
+    await expect(checkVoiceUsage(supabase, "user-1")).rejects.toMatchObject({
+      name: "ChatUsageLimitError",
+      status: 429,
+    });
+    await expect(checkVoiceUsage(supabase, "user-1")).rejects.toThrow("50");
+  });
+
+  it("permite estudiar y hablar por debajo de los topes", async () => {
+    const { supabase } = usageClient({ study: 19, voice: 49 });
+    await expect(checkStudyUsage(supabase, "user-1")).resolves.toBeUndefined();
+    await expect(checkVoiceUsage(supabase, "user-1")).resolves.toBeUndefined();
+  });
+
+  it("si la lectura falla, estudiar y hablar siguen (fails open)", async () => {
+    const { supabase } = usageClient({ dailyError: true });
+    await expect(checkStudyUsage(supabase, "user-1")).resolves.toBeUndefined();
+    await expect(checkVoiceUsage(supabase, "user-1")).resolves.toBeUndefined();
+  });
+
+  it("registra un cuestionario y una acción de voz con el RPC", async () => {
+    const { supabase, rpc } = usageClient({});
+    await recordStudyUsage(supabase);
+    expect(rpc).toHaveBeenCalledWith("increment_usage_daily", {
+      p_day: usageDayKey(),
+      p_study_generations: 1,
+    });
+    await recordVoiceUsage(supabase);
+    expect(rpc).toHaveBeenCalledWith("increment_usage_daily", {
+      p_day: usageDayKey(),
+      p_voice_actions: 1,
+    });
+  });
+
+  it("si el RPC falla, registrar estudio y voz no rompe nada", async () => {
+    const { supabase } = usageClient({ rpcError: true });
+    await expect(recordStudyUsage(supabase)).resolves.toBeUndefined();
+    await expect(recordVoiceUsage(supabase)).resolves.toBeUndefined();
   });
 });
