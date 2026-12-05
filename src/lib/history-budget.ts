@@ -5,9 +5,9 @@ import { DOCUMENT_ATTACHMENT_PREFIX } from "./images";
  * History budget for the model. The whole thread used to go to the model on
  * every turn, so input tokens grew with the conversation: a long thread could
  * send tens of thousands of characters of history per reply. Now only the most
- * recent messages fit in MAX_HISTORY_CHARS (about 3,000 tokens at ~4 chars/token).
+ * recent messages fit in MAX_HISTORY_CHARS (about 6,000 tokens at ~4 chars/token).
  */
-export const MAX_HISTORY_CHARS = 12_000;
+export const MAX_HISTORY_CHARS = 24_000;
 
 /** Rough token-cost estimate of one file part, in characters. Inline image/PDF data is base64, so its raw length says nothing about its cost to the model; a fixed estimate keeps one attachment from eating the whole budget. */
 const FILE_PART_CHARS = 1_000;

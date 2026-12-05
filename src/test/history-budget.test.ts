@@ -10,11 +10,16 @@ const text = (id: string, role: UIMessage["role"], chars: number): UIMessage => 
 });
 
 describe("trimHistory", () => {
+  it("fija el tope de historial en 24,000 caracteres (tarea 7: hilos largos recuerdan más)", () => {
+    expect(MAX_HISTORY_CHARS).toBe(24_000);
+  });
+
   it("conserva solo los mensajes recientes que caben en el presupuesto", () => {
+    const half = MAX_HISTORY_CHARS / 2;
     const messages = [
-      text("a", "user", 6_000),
-      text("b", "assistant", 6_000),
-      text("c", "user", 6_000),
+      text("a", "user", half),
+      text("b", "assistant", half),
+      text("c", "user", half),
     ];
     const out = trimHistory(messages);
     expect(out.map((m) => m.id)).toEqual(["b", "c"]);

@@ -50,7 +50,7 @@ describe("resolveTrimmedAttachments", () => {
         id: "old",
         role: "user",
         parts: [
-          { type: "text", text: "x".repeat(12_000) },
+          { type: "text", text: "x".repeat(24_000) },
           {
             type: "file",
             mediaType: "text/plain",
@@ -305,8 +305,10 @@ describe("resolveTrimmedAttachments", () => {
     expect(resolved.map((message) => message.id)).toEqual(["current"]);
   });
 
-  it("poda un adjunto ASCII antiguo de 13 KB cuando su cota mínima ya no cabe", async () => {
-    const asciiBytes = new TextEncoder().encode("a".repeat(13_000));
+  it("poda un adjunto ASCII antiguo cuando su cota mínima ya no cabe", async () => {
+    // La cota mínima de un adjunto de texto es ~1 carácter por cada 4 bytes,
+    // así que el archivo debe ser mucho mayor que el presupuesto para no caber.
+    const asciiBytes = new TextEncoder().encode("a".repeat(MAX_HISTORY_CHARS * 2 + 20_000));
     const downloadPaths: string[] = [];
     const supabase = {
       storage: {
@@ -366,9 +368,12 @@ describe("resolveTrimmedAttachments", () => {
     expect(currentText).toContain(OLDER_ATTACHMENT_HISTORY_NOTE.trim());
   });
 
-  it("conserva CJK y poda ASCII de 13 KB del mismo tamaño en bytes cuando el antiguo ya no cabe", async () => {
-    const asciiText = "a".repeat(13_002);
-    const cjkText = "界".repeat(4_334);
+  it("conserva CJK y poda ASCII del mismo tamaño en bytes cuando el antiguo ya no cabe", async () => {
+    // Mismo tamaño en bytes, distinto en caracteres: el ASCII ocupa ~4 veces
+    // más que el CJK, así que solo el CJK cabe junto al mensaje actual.
+    const byteSize = MAX_HISTORY_CHARS * 2;
+    const asciiText = "a".repeat(byteSize);
+    const cjkText = "界".repeat(byteSize / 3);
     const asciiBytes = new TextEncoder().encode(asciiText);
     const cjkBytes = new TextEncoder().encode(cjkText);
     expect(cjkBytes.byteLength).toBe(asciiBytes.byteLength);
@@ -439,8 +444,11 @@ describe("resolveTrimmedAttachments", () => {
   });
 
   it("poda el segundo adjunto de un mismo mensaje antes de descargarlo cuando el CJK consume el presupuesto", async () => {
-    const cjkText = "界".repeat(4_334);
-    const asciiText = "a".repeat(13_002);
+    // El mensaje con los dos adjuntos cabe en la planificación por sus cotas
+    // mínimas, pero al resolver el CJK ya no queda presupuesto para el ASCII.
+    const byteSize = (MAX_HISTORY_CHARS * 3) / 2;
+    const cjkText = "界".repeat(byteSize / 3);
+    const asciiText = "a".repeat(byteSize);
     const sharedByteSize = new TextEncoder().encode(asciiText).byteLength;
     expect(new TextEncoder().encode(cjkText).byteLength).toBe(sharedByteSize);
 
@@ -508,7 +516,7 @@ describe("resolveTrimmedAttachments", () => {
   });
 
   it("poda PDF histórico mayor a 5 MiB si el texto CJK más reciente ocupa el presupuesto", async () => {
-    const cjkText = "界".repeat(13_000);
+    const cjkText = "界".repeat(MAX_HISTORY_CHARS + 2_000);
     const cjkBytes = new TextEncoder().encode(cjkText);
     const listCalls: string[] = [];
     const downloadPaths: string[] = [];
@@ -619,7 +627,7 @@ describe("resolveTrimmedAttachments", () => {
       },
     } as unknown as UserClient;
     const messages: UIMessage[] = [
-      { id: "older-text", role: "assistant", parts: [{ type: "text", text: "x".repeat(6_000) }] },
+      { id: "older-text", role: "assistant", parts: [{ type: "text", text: "x".repeat(MAX_HISTORY_CHARS / 2) }] },
       {
         id: "oversized-pdf",
         role: "assistant",
@@ -632,7 +640,7 @@ describe("resolveTrimmedAttachments", () => {
           },
         ],
       },
-      { id: "current", role: "user", parts: [{ type: "text", text: "c".repeat(7_000) }] },
+      { id: "current", role: "user", parts: [{ type: "text", text: "c".repeat(MAX_HISTORY_CHARS - 10_000) }] },
     ];
 
     const resolved = await resolveTrimmedAttachments(supabase, "user", messages);
@@ -648,7 +656,7 @@ describe("resolveTrimmedAttachments", () => {
   });
 
   it("conserva el texto de un mensaje mixto y recorta el adjunto con aviso dentro del presupuesto", async () => {
-    const asciiText = "a".repeat(13_002);
+    const asciiText = "a".repeat(MAX_HISTORY_CHARS + 2_002);
     const ordinaryText = "historial que sí cabe".repeat(35);
     const currentText = "c".repeat(5_000);
     const downloadPaths: string[] = [];
