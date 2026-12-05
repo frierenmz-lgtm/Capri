@@ -123,6 +123,12 @@ describe("project files in context", () => {
     expect(out[1]).toEqual({ name: "b.txt", text: "", cut: true });
   });
 
+  it("caps project context at 12,000 chars by default", () => {
+    const out = budgetProjectTexts([{ name: "a.txt", text: "x".repeat(13_000) }]);
+    expect(out[0]?.text).toHaveLength(12_000);
+    expect(out[0]?.cut).toBe(true);
+  });
+
   it("formats a project file as an attached document", () => {
     expect(projectFileText("apuntes.txt", "hola")).toContain("Archivo adjunto: apuntes.txt");
   });

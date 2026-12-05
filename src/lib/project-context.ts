@@ -2,8 +2,11 @@ import { documentText } from "./images";
 
 /** Most project files Capri reads as context in a single turn. */
 export const MAX_PROJECT_FILES = 4;
-/** Total text characters from project files in a single turn. */
-export const MAX_PROJECT_CONTEXT_CHARS = 24_000;
+/** Total text characters from project files in a single turn. Lowered from
+ * 24,000 on 2026-12-05 (carga y tokens): relevance selection already sends
+ * the most useful files first, so the cut falls on the least relevant text,
+ * and a project-thread turn drops from ~14,000 to ~11,000 input tokens. */
+export const MAX_PROJECT_CONTEXT_CHARS = 12_000;
 export const MAX_PROJECT_NAME = 80;
 
 const RECENCY_RECENT_DAYS = 7;
