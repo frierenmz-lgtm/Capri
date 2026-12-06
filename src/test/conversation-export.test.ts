@@ -142,6 +142,13 @@ describe("exportación estructurada de conversaciones", () => {
     expect(safeSourceUrl("https://user:password@example.com/")).toBeNull();
   });
 
+  it.each(["sessionid", "session_id", "token_hash", "code", "oauth_signature"])(
+    "descarta URLs cuyo query string contiene el parámetro sensible %s",
+    (parameter) => {
+      expect(safeSourceUrl(`https://example.com/recurso?${parameter}=secret-value`)).toBeNull();
+    },
+  );
+
   it("ignora mensajes que no pertenecen a una conversación exportada", () => {
     const archive = buildConversationArchive(
       [thread("owned-thread")],

@@ -74,7 +74,7 @@ function textContent(parts: Json): string {
 }
 
 function isSensitiveUrlParameter(name: string): boolean {
-  return /^(?:access[-_]?token|refresh[-_]?token|id[-_]?token|token|auth(?:orization)?|signature|sig|api[-_]?key|apikey|access[-_]?key|client[-_]?secret|secret|credential|expires?(?:[-_]at)?|x-amz-.+|x-goog-.+)$/i.test(
+  return /^(?:access[-_]?token|refresh[-_]?token|id[-_]?token|token|token[-_]?hash|session[-_]?id|code|oauth[-_]?signature|auth(?:orization)?|signature|sig|api[-_]?key|apikey|access[-_]?key|client[-_]?secret|secret|credential|expires?(?:[-_]at)?|x-amz-.+|x-goog-.+)$/i.test(
     name,
   );
 }
