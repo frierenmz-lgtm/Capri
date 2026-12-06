@@ -266,14 +266,14 @@ describe("handleChat: camino feliz y errores", () => {
   });
 
   it("devuelve 429 cuando se alcanza el límite diario y no guarda nada", async () => {
-    const { supabase, writes } = fakeSupabase({ usageDaily: { chat_messages: 100 } });
+    const { supabase, writes } = fakeSupabase({ usageDaily: { chat_messages: 25 } });
     authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
 
     const response = await handleChat(chatRequest([longUserMessage]));
 
     expect(response.status).toBe(429);
     expect(await response.json()).toEqual({
-      error: "Llegaste al límite de 100 mensajes de hoy. Vuelve mañana.",
+      error: "Llegaste al límite de 25 mensajes de hoy. Vuelve mañana.",
     });
     expect(streamTextMock).not.toHaveBeenCalled();
     expect(writes).toEqual([]);

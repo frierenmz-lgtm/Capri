@@ -81,20 +81,40 @@ describe("generación de cuestionarios por tema", () => {
     ).toBe(2);
   });
 
-  it("devuelve 429 y no llama al modelo al llegar a 20 cuestionarios en el día", async () => {
-    const { supabase } = fakeSupabase(20);
+  it("devuelve 429 y no llama al modelo al llegar a 10 cuestionarios en el día", async () => {
+    const { supabase } = fakeSupabase(10);
     authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
     const request = new Request("http://localhost/api/study", {
       method: "POST",
       headers: { authorization: "Bearer <redacted>", "content-type": "application/json" },
       body: JSON.stringify({ topic: "Vigas de concreto", count: 5 }),
     });
+    const response = await handleStudyGenerate(request);
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("10") });
+    expect(streamTextMock).not.toHaveBeenCalled();
+  });
+  it("devuelve 429 con aviso de cuota diaria si Groq limita la generación por TPD", async () => {
+    const { supabase } = fakeSupabase();
+    authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
+    const quotaError = Object.assign(
+      new Error("Rate limit reached for model openai/gpt-oss-120b on tokens per day (TPD): Limit 200000, Used 200000."),
+      { statusCode: 429 },
+    );
+    streamTextMock.mockRejectedValue(quotaError);
+    const request = new Request("http://localhost/api/study", {
+      method: "POST",
+      headers: { authorization: "Bearer test-token", "content-type": "application/json" },
+      body: JSON.stringify({ topic: "Vigas de concreto", count: 5 }),
+    });
 
     const response = await handleStudyGenerate(request);
 
     expect(response.status).toBe(429);
-    expect(await response.json()).toMatchObject({ error: expect.stringContaining("20") });
-    expect(streamTextMock).not.toHaveBeenCalled();
+    expect(await response.json()).toMatchObject({
+      error: "Se alcanzó el límite diario de Groq. Vuelve mañana.",
+    });
   });
 
   it("registra la generación en usage_daily al guardar el cuestionario", async () => {

@@ -10,13 +10,16 @@ export async function authHeaders(): Promise<Record<string, string>> {
 
 async function errorText(res: Response, fallback: string) {
   if (res.status === 402) return "Se agotaron los créditos de IA de este espacio de trabajo.";
-  if (res.status === 429) return "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.";
+  // The server's own message comes first: a 429 from the per-user voice
+  // cap ("Llegaste al límite de 20 acciones de voz...") or from the shared
+  // Groq quota must reach the user, not the generic 429 text below.
   try {
     const body = (await res.json()) as { error?: string | { message?: string } };
     if (typeof body.error === "string") return body.error;
   } catch {
     /* not json */
   }
+  if (res.status === 429) return "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.";
   return fallback;
 }
 

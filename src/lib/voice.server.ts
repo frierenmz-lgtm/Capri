@@ -1,5 +1,6 @@
 import { authenticate, json } from "./auth-request.server";
 import { readBoundedBody } from "./bounded-body";
+import { groqRateLimitMessage } from "./groq-limits";
 import { fetchWithRetry } from "./retry";
 import {
   ChatUsageLimitError,
@@ -148,7 +149,17 @@ export async function handleSpeech(request: Request) {
       { signal: request.signal },
     );
     if (!upstream.ok) {
-      console.error("speech", upstream.status, await upstream.text().catch(() => ""));
+      const body = await upstream.text().catch(() => "");
+      console.error("speech", upstream.status, body);
+      // A Groq 429 is the shared TTS quota: say so (429 + notice) instead
+      // of the generic 502, so the user knows when to try again.
+      if (upstream.status === 429) {
+        return json(
+          429,
+          groqRateLimitMessage({ status: 429, message: body }) ??
+            "Groq está recibiendo demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+        );
+      }
       return json(502, "No se pudo generar el audio.");
     }
     const pcm = wavToPcm24k(new Uint8Array(await upstream.arrayBuffer()));
@@ -200,7 +211,9 @@ export function parseTranscriptionResponse(payload: unknown): string | null {
  * instead of throwing (except on abort, which the caller turns into a 499),
  * so the handler can answer with a clear 502.
  */
-export type TranscribeOutput = { text: string } | { error: string };
+export type TranscribeOutput =
+  | { text: string }
+  | { error: string; rateLimited?: boolean };
 
 export async function transcribeAudio(
   apiKey: string,
@@ -228,7 +241,18 @@ export async function transcribeAudio(
     return { error: "No se pudo transcribir el audio." };
   }
   if (!upstream.ok) {
-    console.error("transcribe", upstream.status, await upstream.text().catch(() => ""));
+    const body = await upstream.text().catch(() => "");
+    console.error("transcribe", upstream.status, body);
+    // A Groq 429 is the shared Whisper quota: mark it so the handler
+    // answers 429 with the quota notice instead of a generic 502.
+    if (upstream.status === 429) {
+      return {
+        error:
+          groqRateLimitMessage({ status: 429, message: body }) ??
+          "Groq está recibiendo demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+        rateLimited: true,
+      };
+    }
     return { error: "No se pudo transcribir el audio." };
   }
   let payload: unknown;
@@ -291,7 +315,9 @@ export async function handleTranscribe(request: Request) {
     console.error("transcribe", e);
     return json(502, "No se pudo transcribir el audio.");
   }
-  if ("error" in result) return json(502, result.error);
+  if ("error" in result) {
+    return json(result.rateLimited ? 429 : 502, result.error);
+  }
   const text = result.text;
   await recordVoiceUsage(supabase);
   const stream = new ReadableStream<Uint8Array>({

@@ -70,43 +70,43 @@ describe("límites de uso", () => {
     expect(usageDayKey(new Date("2026-06-15T18:00:00Z"))).toBe("2026-06-15");
   });
 
-  it("el límite diario se alcanza justo en 100 mensajes", () => {
-    expect(isDailyLimitReached(99)).toBe(false);
-    expect(isDailyLimitReached(100)).toBe(true);
-    expect(isDailyLimitReached(101)).toBe(true);
-    expect(isDailyLimitReached(99, MAX_CHAT_MESSAGES_PER_DAY)).toBe(false);
+  it("el límite diario se alcanza justo en 25 mensajes", () => {
+    expect(isDailyLimitReached(24)).toBe(false);
+    expect(isDailyLimitReached(25)).toBe(true);
+    expect(isDailyLimitReached(26)).toBe(true);
+    expect(isDailyLimitReached(24, MAX_CHAT_MESSAGES_PER_DAY)).toBe(false);
   });
 
-  it("el límite por minuto se alcanza justo en 10 mensajes", () => {
-    expect(isBurstLimitReached(9)).toBe(false);
-    expect(isBurstLimitReached(10)).toBe(true);
-    expect(isBurstLimitReached(9, MAX_CHAT_MESSAGES_PER_MINUTE)).toBe(false);
+  it("el límite por minuto se alcanza justo en 3 mensajes", () => {
+    expect(isBurstLimitReached(2)).toBe(false);
+    expect(isBurstLimitReached(3)).toBe(true);
+    expect(isBurstLimitReached(2, MAX_CHAT_MESSAGES_PER_MINUTE)).toBe(false);
   });
 
   it("los mensajes al usuario mencionan el límite", () => {
-    expect(dailyLimitMessage()).toContain("100");
+    expect(dailyLimitMessage()).toContain("25");
     expect(burstLimitMessage()).toContain("rápido");
   });
 
-  it("bloquea con 429 al llegar a 100 mensajes en el día", async () => {
-    const { supabase } = usageClient({ daily: 100, burst: 0 });
+  it("bloquea con 429 al llegar a 25 mensajes en el día", async () => {
+    const { supabase } = usageClient({ daily: 25, burst: 0 });
     await expect(checkChatUsage(supabase, "user-1")).rejects.toMatchObject({
       name: "ChatUsageLimitError",
       status: 429,
     });
-    await expect(checkChatUsage(supabase, "user-1")).rejects.toThrow("100");
+    await expect(checkChatUsage(supabase, "user-1")).rejects.toThrow("25");
   });
 
-  it("bloquea con 429 al enviar 10 mensajes en un minuto", async () => {
-    const { supabase } = usageClient({ daily: 99, burst: 10 });
+  it("bloquea con 429 al enviar 3 mensajes en un minuto", async () => {
+    const { supabase } = usageClient({ daily: 24, burst: 3 });
     await expect(checkChatUsage(supabase, "user-1")).rejects.toBeInstanceOf(
       ChatUsageLimitError,
     );
     await expect(checkChatUsage(supabase, "user-1")).rejects.toThrow("rápido");
   });
 
-  it("permite el turno con 99 en el día y 9 en el minuto, y sin fila de uso", async () => {
-    const { supabase } = usageClient({ daily: 99, burst: 9 });
+  it("permite el turno con 24 en el día y 2 en el minuto, y sin fila de uso", async () => {
+    const { supabase } = usageClient({ daily: 24, burst: 2 });
     await expect(checkChatUsage(supabase, "user-1")).resolves.toBeUndefined();
     const fresh = usageClient({ daily: null, burst: 0 });
     await expect(checkChatUsage(fresh.supabase, "user-1")).resolves.toBeUndefined();
@@ -134,39 +134,39 @@ describe("límites de uso", () => {
     await expect(recordChatUsage(supabase)).resolves.toBeUndefined();
   });
 
-  it("el tope diario de estudio es 20 y el de voz es 50", () => {
-    expect(MAX_STUDY_GENERATIONS_PER_DAY).toBe(20);
-    expect(MAX_VOICE_ACTIONS_PER_DAY).toBe(50);
-    expect(isDailyLimitReached(19, MAX_STUDY_GENERATIONS_PER_DAY)).toBe(false);
-    expect(isDailyLimitReached(20, MAX_STUDY_GENERATIONS_PER_DAY)).toBe(true);
-    expect(isDailyLimitReached(49, MAX_VOICE_ACTIONS_PER_DAY)).toBe(false);
-    expect(isDailyLimitReached(50, MAX_VOICE_ACTIONS_PER_DAY)).toBe(true);
-    expect(studyLimitMessage()).toContain("20");
+  it("el tope diario de estudio es 10 y el de voz es 20", () => {
+    expect(MAX_STUDY_GENERATIONS_PER_DAY).toBe(10);
+    expect(MAX_VOICE_ACTIONS_PER_DAY).toBe(20);
+    expect(isDailyLimitReached(9, MAX_STUDY_GENERATIONS_PER_DAY)).toBe(false);
+    expect(isDailyLimitReached(10, MAX_STUDY_GENERATIONS_PER_DAY)).toBe(true);
+    expect(isDailyLimitReached(19, MAX_VOICE_ACTIONS_PER_DAY)).toBe(false);
+    expect(isDailyLimitReached(20, MAX_VOICE_ACTIONS_PER_DAY)).toBe(true);
+    expect(studyLimitMessage()).toContain("10");
     expect(studyLimitMessage()).toContain("cuestionarios");
-    expect(voiceLimitMessage()).toContain("50");
+    expect(voiceLimitMessage()).toContain("20");
     expect(voiceLimitMessage()).toContain("voz");
   });
 
-  it("bloquea con 429 al llegar a 20 cuestionarios en el día", async () => {
-    const { supabase } = usageClient({ study: 20 });
+  it("bloquea con 429 al llegar a 10 cuestionarios en el día", async () => {
+    const { supabase } = usageClient({ study: 10 });
     await expect(checkStudyUsage(supabase, "user-1")).rejects.toMatchObject({
       name: "ChatUsageLimitError",
       status: 429,
     });
-    await expect(checkStudyUsage(supabase, "user-1")).rejects.toThrow("20");
+    await expect(checkStudyUsage(supabase, "user-1")).rejects.toThrow("10");
   });
 
-  it("bloquea con 429 al llegar a 50 acciones de voz en el día", async () => {
-    const { supabase } = usageClient({ voice: 50 });
+  it("bloquea con 429 al llegar a 20 acciones de voz en el día", async () => {
+    const { supabase } = usageClient({ voice: 20 });
     await expect(checkVoiceUsage(supabase, "user-1")).rejects.toMatchObject({
       name: "ChatUsageLimitError",
       status: 429,
     });
-    await expect(checkVoiceUsage(supabase, "user-1")).rejects.toThrow("50");
+    await expect(checkVoiceUsage(supabase, "user-1")).rejects.toThrow("20");
   });
 
   it("permite estudiar y hablar por debajo de los topes", async () => {
-    const { supabase } = usageClient({ study: 19, voice: 49 });
+    const { supabase } = usageClient({ study: 9, voice: 19 });
     await expect(checkStudyUsage(supabase, "user-1")).resolves.toBeUndefined();
     await expect(checkVoiceUsage(supabase, "user-1")).resolves.toBeUndefined();
   });

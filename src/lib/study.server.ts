@@ -16,6 +16,7 @@ import {
   checkStudyUsage,
   recordStudyUsage,
 } from "./usage-limits.server";
+import { groqRateLimitMessage } from "./groq-limits";
 
 /**
  * POST /api/study — generates a multiple-choice quiz from a project's text
@@ -160,6 +161,11 @@ export async function handleStudyGenerate(request: Request) {
     raw = (await result.text).trim();
   } catch (e) {
     console.error("study generation", e);
+    // A Groq rate limit is the shared quota: say so instead of the
+    // generic 500, so the user knows it is not their own cap and when
+    // to try again.
+    const quota = groqRateLimitMessage(e);
+    if (quota) return json(429, quota);
     return json(500, "No se pudo generar el cuestionario. Inténtalo de nuevo.");
   }
 

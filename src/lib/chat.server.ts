@@ -23,6 +23,7 @@ import {
   validateChatMessageAttachments,
 } from "./chat-attachment-limits.server";
 import { parseCustomChatModelConfig } from "./chat-model-config";
+import { groqRateLimitMessage } from "./groq-limits";
 import {
   ChatUsageLimitError,
   checkChatUsage,
@@ -444,8 +445,14 @@ export async function handleChat(request: Request) {
     generateMessageId: () => crypto.randomUUID(),
     onError: (error) => {
       console.error("chat stream error", error);
+      // A Groq rate limit is the shared quota, not the per-user cap (that
+      // one is enforced before streaming and returns its own message), so
+      // it gets its own notice: daily quota means tomorrow, a burst means
+      // wait a moment. Without a statusCode the old code fell through to
+      // the generic message even when Groq said rate limit.
+      const quota = groqRateLimitMessage(error);
+      if (quota) return quota;
       const status = (error as { statusCode?: number })?.statusCode;
-      if (status === 429) return "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.";
       if (status === 402) return "Se agotaron los créditos de IA.";
       return "Capri no pudo responder. Inténtalo de nuevo.";
     },

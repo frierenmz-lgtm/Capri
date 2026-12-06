@@ -235,6 +235,30 @@ describe("transcribeAudio", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("marca la cuota diaria cuando Whisper limita por RPD en todos los intentos", async () => {
+    stubGroq({
+      ok: false,
+      status: 429,
+      text: "Rate limit reached for model whisper-large-v3-turbo on requests per day (RPD): Limit 100, Used 100.",
+    });
+    await expect(transcribeAudio("groq-test-key", audioFile())).resolves.toEqual({
+      error: "Se alcanzó el límite diario de Groq. Vuelve mañana.",
+      rateLimited: true,
+    });
+  });
+
+  it("marca la ráfaga cuando Whisper limita por RPM en todos los intentos", async () => {
+    stubGroq({
+      ok: false,
+      status: 429,
+      text: "Rate limit reached for model whisper-large-v3-turbo on requests per minute (RPM): Limit 10, Used 10.",
+    });
+    await expect(transcribeAudio("groq-test-key", audioFile())).resolves.toEqual({
+      error: "Groq está recibiendo demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+      rateLimited: true,
+    });
+  });
 });
 
 describe("handleSpeech", () => {
@@ -308,26 +332,56 @@ describe("límites de uso de voz", () => {
     vi.unstubAllGlobals();
   });
 
-  it("devuelve 429 en lectura sin llamar a Groq al llegar a 50 acciones", async () => {
-    const { supabase } = voiceUsageSupabase(50);
+  it("devuelve 429 en lectura sin llamar a Groq al llegar a 20 acciones", async () => {
+    const { supabase } = voiceUsageSupabase(20);
     authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const res = await handleSpeech(speechRequest());
     expect(res.status).toBe(429);
-    expect(await res.json()).toMatchObject({ error: expect.stringContaining("50") });
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("20") });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("devuelve 429 en transcripción sin llamar a Groq al llegar a 50 acciones", async () => {
-    const { supabase } = voiceUsageSupabase(50);
+  it("devuelve 429 en transcripción sin llamar a Groq al llegar a 20 acciones", async () => {
+    const { supabase } = voiceUsageSupabase(20);
     authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const res = await handleTranscribe(transcribeRequest());
     expect(res.status).toBe(429);
-    expect(await res.json()).toMatchObject({ error: expect.stringContaining("50") });
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("20") });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("devuelve 429 con aviso de cuota diaria si Groq limita la lectura por RPD", async () => {
+    const { supabase } = voiceUsageSupabase(0);
+    authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
+    stubGroq({
+      ok: false,
+      status: 429,
+      text: "Rate limit reached for model canopylabs/orpheus-v1-english on requests per day (RPD): Limit 100, Used 100.",
+    });
+    const res = await handleSpeech(speechRequest());
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({
+      error: "Se alcanzó el límite diario de Groq. Vuelve mañana.",
+    });
+  });
+
+  it("devuelve 429 con aviso de espera si Groq limita la lectura por RPM", async () => {
+    const { supabase } = voiceUsageSupabase(0);
+    authenticateMock.mockResolvedValue({ supabase, userId: "user-1" });
+    stubGroq({
+      ok: false,
+      status: 429,
+      text: "Rate limit reached for model canopylabs/orpheus-v1-english on requests per minute (RPM): Limit 10, Used 10.",
+    });
+    const res = await handleSpeech(speechRequest());
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({
+      error: "Groq está recibiendo demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+    });
   });
 
   it("registra la acción de voz en usage_daily al leer un texto", async () => {

@@ -6,6 +6,7 @@ import {
   setVoiceMode,
   speak,
   speakableText,
+  transcribe,
 } from "@/lib/voice";
 import { MAX_SPEECH_CHARS } from "@/lib/voice-limits";
 
@@ -180,5 +181,33 @@ describe("phone voice", () => {
       expect.objectContaining({ method: "POST" }),
     );
     delete (window as unknown as Record<string, unknown>)["speechSynthesis"];
+  });
+});
+
+describe("avisos del servidor en voz", () => {
+  it("la transcripción muestra el aviso del servidor cuando el tope de voz se alcanza", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ error: "Llegaste al límite de 20 acciones de voz de hoy. Vuelve mañana." }),
+            { status: 429, headers: { "content-type": "application/json" } },
+          ),
+      ),
+    );
+    const file = new File([new Uint8Array(2048)], "audio.webm", { type: "audio/webm" });
+    await expect(transcribe(file, () => {})).rejects.toThrow(
+      "Llegaste al límite de 20 acciones de voz de hoy. Vuelve mañana.",
+    );
+  });
+
+  it("la transcripción muestra el aviso genérico cuando el 429 no trae mensaje", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("Too Many Requests", { status: 429 })),
+    );
+    const file = new File([new Uint8Array(2048)], "audio.webm", { type: "audio/webm" });
+    await expect(transcribe(file, () => {})).rejects.toThrow("Demasiadas solicitudes");
   });
 });
