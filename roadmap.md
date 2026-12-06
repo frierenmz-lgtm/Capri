@@ -30,11 +30,12 @@ Estado contrastado con el código rastreado en `3c9b3d4`. `[x]` significa que la
 - [ ] Integrar y validar el refuerzo de propiedad de recursos relacionados de `0019_related_resource_ownership.sql` (issue #2). No está en `3c9b3d4`; no contarlo como implementado en `main`.
 - [ ] Integrar y validar en `main` la exportación JSON estructurada de conversaciones (issue #3). El PR #7 sigue abierto contra `main`; el head publicado actual es `13021ac44017da447021f1bb8638bef70e675130` y no se ha integrado.
   - La exportación desde Ajustes incluye las conversaciones propias en JSON y conserva la exportación Markdown; el JSON incluye IDs, títulos, fechas, rol y texto, adjuntos por nombre/MIME y fuentes HTTP(S) filtradas.
-  - El código filtra por la sesión autenticada, pagina resultados y aborta si falla una página. La cobertura de seguridad sigue incompleta: ORION identificó que `verification_code`, `mfa_code`, `otp_code`, `verify_code`, `verifycode` y `email_otp` pueden pasar sin redacción en query y rutas. ZERO está corrigiendo estos alias y ampliando las regresiones para query, fragmentos y rutas; no declarar el filtro corregido ni el PR listo.
+  - El código filtra por la sesión autenticada, pagina resultados y aborta si falla una página. ORION también señaló posibles bypasses de los alias `verification_code`, `mfa_code`, `otp_code`, `verify_code`, `verifycode` y `email_otp` en query y rutas; no declarar resueltos esos hallazgos sin revisión del cambio correspondiente.
   - **Límite explícito:** un segmento de ruta opaco sin etiqueta ni patrón reconocible no se puede identificar con fiabilidad como secreto; la limitación debe seguir documentada y probada.
-  - Para el head `13021ac`, ZERO reportó 84/84 pruebas de exportación y aprobados Prettier y `git diff --check`; sin embargo, la descripción publicada del PR #7 todavía indica 54 pruebas. El conteo está por reconciliar y no debe presentarse como verificado hasta que se corrija con evidencia.
-  - ORION revisará el próximo head corregido y NANA hará una revisión QA independiente. La corrección, las nuevas pruebas y ambas revisiones siguen en curso; todavía no hay resultados publicados para ese próximo head.
-  - GitHub muestra `Vercel` y `Vercel Preview Comments` aprobados para el head actual, y su vista previa automática terminó bien. Son checks/vista previa de ese head, no evidencia de que los bypasses estén corregidos ni de despliegue en producción.
+  - **Head público bloqueado por QA:** NANA reprodujo falsos positivos en `/api/code/lookup`, `/session/new` y `?password_policy=strong`; no existen pruebas de regresión para estos tres casos. Recomienda no aprobar `13021ac` todavía.
+  - **Pruebas del head público reportadas por NANA:** Vitest ejecutó 84 pruebas enfocadas de exportación y, en la suite general, 346 aprobadas y 2 omitidas. La descripción publicada del PR #7 todavía dice 54 y 316, respectivamente. No hay check remoto de Vitest; build y headers no fueron revisados en esta QA. Los checks `Vercel` y `Vercel Preview Comments` están aprobados, pero no sustituyen estas verificaciones ni una aprobación de QA.
+  - **Trabajo local de ZERO, aún no publicado ni revisado:** reporta que acotó los falsos positivos para permitir `/api/code/lookup`, `/session/new` y `password_policy`, manteniendo el bloqueo de `/session/<valor>` y códigos etiquetados. Reporta 84/84 pruebas enfocadas, 346 aprobadas y 2 omitidas, además de Prettier, ESLint y TypeScript aprobados. No ha hecho commit ni modificado el PR #7; estos resultados no acreditan el head público ni una revisión independiente del cambio local.
+  - ZERO compartió con ORION el diff local basado en `13021ac`, limitado a `conversation-export.ts` y sus pruebas; NANA lo está revisando de forma independiente. El head publicado `13021ac` permanece bloqueado; la corrección debe publicarse y pasar la revisión de NANA antes de considerarlo listo. No hay resultados de QA publicados para un nuevo head.
   - No se ha hecho merge ni despliegue en producción.
 - [ ] Integrar y validar la expiración de enlaces compartidos de `0020_share_link_expiration.sql` (issue #5). El PR #8 está abierto contra `main`; el cambio no está en `3c9b3d4` y los enlaces compartidos de este commit no deben considerarse expirables ni la función desplegada.
 - [ ] Decidir si los recordatorios y notificaciones push siguen en alcance: la migración `0011_reminders.sql` define tablas, pero en este commit no se encontraron la interfaz ni el proceso que los entrega.
@@ -54,7 +55,7 @@ Estado contrastado con el código rastreado en `3c9b3d4`. `[x]` significa que la
 
 ## Estado del PR #9
 
-El PR #9 sigue abierto contra `main` y no se ha hecho merge. Este roadmap refleja el estado publicado del PR #7 en `13021ac`; sus bypasses, el conteo de pruebas y la revisión/QA del siguiente head siguen pendientes.
+El PR #9 sigue abierto contra `main` y no se ha hecho merge. Este roadmap distingue el head público bloqueado del PR #7 en `13021ac` del trabajo local reportado por ZERO, aún sin publicar ni revisar.
 
 ## Verificación local de este commit
 
