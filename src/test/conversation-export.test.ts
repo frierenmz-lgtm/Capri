@@ -50,13 +50,29 @@ describe("exportación estructurada de conversaciones", () => {
     });
   });
 
-  it("conserva título, ID, fechas y texto con rol de cada mensaje", () => {
+  it("conserva datos y texto del mensaje, pero oculta URLs sensibles dentro del cuerpo", () => {
     const archive = buildConversationArchive(
       [thread()],
       [
         message([
           { type: "text", text: "Hola" },
           { type: "text", text: "¿En qué te ayudo?" },
+          {
+            type: "text",
+            text: "Token: https://example.com/callback?access_token=body-secret. OTP: https://example.com/callback?sms_one_time_code=654321.",
+          },
+          {
+            type: "text",
+            text: "Guía: https://example.com/docs/code/examples?token_count=4&signature_algorithm=RS256.",
+          },
+          {
+            type: "text",
+            text: "Verificación: [abrir](https://example.com/verify/123456).",
+          },
+          {
+            type: "text",
+            text: "CSRF: https://example.com/callback?csrf_token=csrf-body. Recovery: https://example.com/callback?recovery_token=recovery-body. Firma: https://example.com/callback?signing_key=signing-body.",
+          },
         ]),
       ],
       exportedAt,
@@ -71,12 +87,17 @@ describe("exportación estructurada de conversaciones", () => {
           id: "message-1",
           createdAt: "2026-12-01T10:05:00.000Z",
           role: "user",
-          content: "Hola\n\n¿En qué te ayudo?",
+          content:
+            "Hola\n\n¿En qué te ayudo?\n\nToken: [URL omitida]. OTP: [URL omitida].\n\nGuía: https://example.com/docs/code/examples?token_count=4&signature_algorithm=RS256.\n\nVerificación: [abrir]([URL omitida]).\n\nCSRF: [URL omitida]. Recovery: [URL omitida]. Firma: [URL omitida].",
           attachments: [],
           sources: [],
         },
       ],
     });
+    expect(JSON.stringify(archive)).not.toContain("body-secret");
+    expect(JSON.stringify(archive)).not.toContain("csrf-body");
+    expect(JSON.stringify(archive)).not.toContain("recovery-body");
+    expect(JSON.stringify(archive)).not.toContain("signing-body");
   });
 
   it("exporta adjuntos por nombre y MIME, nunca por URL o contenido binario", () => {
@@ -241,11 +262,75 @@ describe("exportación estructurada de conversaciones", () => {
     expect(safeSourceUrl(`https://example.com${path}`)).toBeNull();
   });
 
-  it("conserva parámetros no sensibles y rutas opacas sin una etiqueta reconocible", () => {
+  it("conserva parámetros inocuos y rutas opacas, y descarta etiquetas explícitas de códigos", () => {
     const url =
       "https://example.com/docs/eyJhbGciOiJub25lIn0.opaque-token-segment/guide?q=guide&otp_enabled=true&one_time_code_enabled=false&country_code=MX";
 
     expect(safeSourceUrl(url)).toBe(url);
+    for (const harmlessUrl of [
+      "https://example.com/api/code/lookup",
+      "https://example.com/docs/code/examples",
+      "https://example.com/docs/verify/examples",
+      "https://example.com/verify/help",
+      "https://example.com/session/new",
+      "https://example.com/settings?password_policy=strong",
+      "https://example.com/search?token_count=12&signature_algorithm=EdDSA&country_code=MX&otp_enabled=true&one_time_code_enabled=false#token_count=5&signature_algorithm=EdDSA",
+    ]) {
+      expect(safeSourceUrl(harmlessUrl)).toBe(harmlessUrl);
+    }
+    expect(safeSourceUrl("https://example.com/verify/123456")).toBeNull();
+    expect(safeSourceUrl("https://example.com/api/v1/verify/opaque-code")).toBeNull();
+    expect(safeSourceUrl("https://example.com/settings?password=123456")).toBeNull();
+    expect(safeSourceUrl("https://example.com/settings?new_password=123456")).toBeNull();
+    expect(safeSourceUrl("https://example.com/session/opaque-session-token")).toBeNull();
+    const explicitCodeAliases = [
+      "verify_code",
+      "verifycode",
+      "VERIFY-CODE",
+      "Verify.Code",
+      "email_otp",
+      "emailotp",
+      "EMAIL-OTP",
+      "Email.Otp",
+      "email_one_time_code",
+      "EMAIL-ONE-TIME-CODE",
+      "Email.One.Time.Code",
+      "sms_one_time_code",
+      "SMS-ONE-TIME-CODE",
+      "Sms.One.Time.Code",
+      "phone_one_time_code",
+      "PHONE-ONE-TIME-CODE",
+      "Phone.One.Time.Code",
+      "auth_verification_code",
+      "email_verification_code",
+      "phone_verification_code",
+      "sms_verification_code",
+      "email_code",
+      "sms_code",
+      "phone_code",
+      "mobile_code",
+      "sms_otp",
+      "phone_otp",
+      "totp",
+      "verification_pin",
+      "verify_pin",
+      "mfa_pin",
+      "confirmation_code",
+      "confirm_code",
+      "activation_code",
+      "recovery_code",
+      "backup_code",
+      "security_code",
+      "csrf_token",
+      "recovery_token",
+      "signing_key",
+    ];
+
+    for (const alias of explicitCodeAliases) {
+      expect(safeSourceUrl(`https://example.com/recurso?${alias}=123456`)).toBeNull();
+      expect(safeSourceUrl(`https://example.com/recurso#${alias}=123456`)).toBeNull();
+      expect(safeSourceUrl(`https://example.com/api/${alias}/123456`)).toBeNull();
+    }
   });
 
   it("conserva query params comunes que no contienen credenciales", () => {

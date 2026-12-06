@@ -67,11 +67,21 @@ function textContent(parts: Json): string {
       return part?.["type"] === "text" &&
         typeof part["text"] === "string" &&
         part["text"].length > 0
-        ? [part["text"]]
+        ? [sanitizeEmbeddedUrls(part["text"])]
         : [];
     })
     .join("\n\n");
 }
+
+const explicitCodeLabel =
+  /^(?:(?:activation|auth|backup|confirm|confirmation|email|hotp|login|mfa|mobile|otp|phone|recovery|security|sms|text|totp|twofactor|2fa|verification|verify)(?:onetime|verification|confirmation|activation|recovery|backup|security)?(?:code|otp|pin|passcode|password)|(?:code|otp|pin|passcode|password)(?:activation|auth|backup|confirm|confirmation|email|hotp|login|mfa|mobile|otp|phone|recovery|security|sms|text|totp|twofactor|2fa|verification|verify))$/;
+
+function isExplicitCodeParameter(normalized: string): boolean {
+  return explicitCodeLabel.test(normalized) || /^(?:hotp|totp)$/.test(normalized);
+}
+
+const sensitiveCredentialParameter =
+  /^(?:(?:access|refresh|auth|oauth|id|session|client|user|api|authorization|verify|verification|security|email|sms|phone|mobile|oob|csrf|xsrf|recovery)?token|token(?:hash|id|key)|(?:client|consumer|oauth|app|shared|signing|api|session)?secret(?:key)?|(?:api|client|user|login|oauth)?credentials?|(?:oauth|rsa|ecdsa|hmac)?signature|authorization|proxyauthorization|(?:new|old|current|user|login|auth|account)?passwd|passphrase)$/;
 
 function isSensitiveUrlParameter(name: string): boolean {
   // Normalize separators first so OAuth/auth aliases and casing variants share the same rules.
@@ -79,7 +89,11 @@ function isSensitiveUrlParameter(name: string): boolean {
   if (!normalized) return false;
 
   return (
-    /(?:token|secret|credential|password|passwd|signature|authorization)/.test(normalized) ||
+    sensitiveCredentialParameter.test(normalized) ||
+    /^(?:(?:new|old|current|user|login|auth|account)?password|password(?:hash|confirm|confirmation|reset))$/.test(
+      normalized,
+    ) ||
+    isExplicitCodeParameter(normalized) ||
     /^(?:verification|mfa|otp)code$/.test(normalized) ||
     /^(?:(?:auth|login|mfa|verify|verification)?otp|passcode|(?:(?:auth|login|mfa|verify|verification)?onetime(?:code|passcode|password|pin)))$/.test(
       normalized,
@@ -88,10 +102,20 @@ function isSensitiveUrlParameter(name: string): boolean {
     /^(?:(?:oauth|auth|authorization)?code(?:verifier|challenge)?|(?:oauth|auth)state|oobcode)$/.test(
       normalized,
     ) ||
-    /^(?:key|sig|apikey|accesskey|privatekey|clientkey)$/.test(normalized) ||
+    /^(?:key|sig|apikey|accesskey|privatekey|clientkey|signingkey)$/.test(normalized) ||
     /^(?:expires?|expiry|expiration)(?:at|time)?$/.test(normalized) ||
     /^session(?:id|key|state)?$/.test(normalized) ||
     /^x(?:amz|goog)/.test(normalized)
+  );
+}
+
+function isSensitiveCredentialName(normalized: string): boolean {
+  return (
+    sensitiveCredentialParameter.test(normalized) ||
+    /^(?:(?:new|old|current|user|login|auth|account)?password|password(?:hash|confirm|confirmation|reset))$/.test(
+      normalized,
+    ) ||
+    /^(?:key|sig|apikey|accesskey|privatekey|clientkey|signingkey)$/.test(normalized)
   );
 }
 
@@ -131,7 +155,6 @@ function hasSensitivePath(pathname: string): boolean {
     "onetimepasscode",
     "onetimepassword",
     "onetimepin",
-    "code",
     "authcode",
     "oauthcode",
     "authorizationcode",
@@ -152,8 +175,25 @@ function hasSensitivePath(pathname: string): boolean {
     "sessionstate",
   ]);
   for (let index = 0; index < normalized.length - 1; index += 1) {
-    if (sensitiveLabels.has(normalized[index] ?? "")) return true;
+    const label = normalized[index] ?? "";
+    const isSessionCreationRoute = label === "session" && normalized[index + 1] === "new";
+    if (
+      (sensitiveLabels.has(label) && !isSessionCreationRoute) ||
+      isSensitiveCredentialName(label) ||
+      isExplicitCodeParameter(label)
+    )
+      return true;
   }
+  const hasLabeledVerifyRoute = normalized.some((segment, index) => {
+    if (segment !== "verify" || index === normalized.length - 1 || normalized[index + 1] === "help")
+      return false;
+    const prefix = normalized.slice(0, index);
+    return (
+      prefix.length === 0 ||
+      (prefix[0] === "api" && prefix.slice(1).every((part) => /^v?\d+$/.test(part)))
+    );
+  });
+  if (hasLabeledVerifyRoute) return true;
   if (
     segments.some((segment) => {
       const assignment = /^([^=:]+)[=:].+/.exec(segment);
@@ -210,6 +250,35 @@ export function safeSourceUrl(value: unknown): string | null {
     return null;
   if (hasSensitiveParameters(url.search) || hasSensitiveParameters(url.hash)) return null;
   return url.href;
+}
+
+function splitTrailingUrlPunctuation(candidate: string): { url: string; suffix: string } {
+  let end = candidate.length;
+  while (end > 0) {
+    const last = candidate[end - 1] ?? "";
+    if (".,!?;:".includes(last)) {
+      end -= 1;
+      continue;
+    }
+    const opening = last === ")" ? "(" : last === "]" ? "[" : last === "}" ? "{" : null;
+    if (opening) {
+      const prefix = candidate.slice(0, end);
+      if (prefix.split(last).length > prefix.split(opening).length) {
+        end -= 1;
+        continue;
+      }
+    }
+    break;
+  }
+  return { url: candidate.slice(0, end), suffix: candidate.slice(end) };
+}
+
+function sanitizeEmbeddedUrls(text: string): string {
+  return text.replace(/https?:\/\/[^\s<>"'`]+/gi, (candidate) => {
+    const { url, suffix } = splitTrailingUrlPunctuation(candidate);
+    if (!url || safeSourceUrl(url)) return candidate;
+    return `[URL omitida]${suffix}`;
+  });
 }
 
 function messageParts(parts: Json): Pick<ExportMessage, "content" | "attachments" | "sources"> {
