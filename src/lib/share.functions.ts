@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { IMAGE_BUCKET, attachmentKind, imagePath } from "./images";
+import { isSharedThreadAvailable, signedAttachmentLifetimeSeconds } from "./share-expiration";
 
 export type SharedPart =
   | { type: "text"; text: string }
@@ -16,7 +17,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Public, read-only view of a conversation its owner chose to share. */
 export const getSharedThread = createServerFn({ method: "GET" })
   .inputValidator((d: { shareId: string }) => {
-    if (typeof d?.shareId !== "string" || !UUID.test(d.shareId)) throw new Error("Enlace no válido.");
+    if (typeof d?.shareId !== "string" || !UUID.test(d.shareId))
+      throw new Error("Enlace no válido.");
     return { shareId: d.shareId.toLowerCase() };
   })
   .handler(async ({ data }): Promise<SharedThread | null> => {
@@ -41,12 +43,23 @@ export const getSharedThread = createServerFn({ method: "GET" })
     const raw = row as {
       title: string;
       updated_at: string;
+      share_expires_at?: string | null;
       messages: {
         id: string;
         role: string;
-        parts: { type: string; text?: string; url?: string; mediaType?: string; filename?: string; title?: string }[];
+        parts: {
+          type: string;
+          text?: string;
+          url?: string;
+          mediaType?: string;
+          filename?: string;
+          title?: string;
+        }[];
       }[];
     };
+    if (!isSharedThreadAvailable(raw)) return null;
+    const signedLifetime = signedAttachmentLifetimeSeconds(raw.share_expires_at ?? null);
+    if (signedLifetime === null) return null;
 
     // Only attachments inside this shared conversation get a short-lived link.
     const paths = new Set<string>();
@@ -58,7 +71,9 @@ export const getSharedThread = createServerFn({ method: "GET" })
     const signed = new Map<string, string>();
     if (paths.size) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: urls } = await supabaseAdmin.storage.from(IMAGE_BUCKET).createSignedUrls([...paths], 3600);
+      const { data: urls } = await supabaseAdmin.storage
+        .from(IMAGE_BUCKET)
+        .createSignedUrls([...paths], signedLifetime);
       for (const u of urls ?? []) if (u.path && u.signedUrl) signed.set(u.path, u.signedUrl);
     }
 

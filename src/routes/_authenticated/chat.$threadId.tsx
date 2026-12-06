@@ -501,6 +501,7 @@ function ThreadBar({ threadId, messages }: { threadId: string; messages: UIMessa
       <ShareDialog
         threadId={threadId}
         shareId={thread?.share_id ?? null}
+        shareExpiresAt={thread?.share_expires_at ?? null}
         disabled={!thread}
         onChange={() => queryClient.invalidateQueries({ queryKey: ["thread", threadId] })}
       />
