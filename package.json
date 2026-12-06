@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "vitest run && npm run test:security",
+    "test:security": "npm run build && node scripts/test-security-headers.mjs",
     "test:watch": "vitest"
   },
   "overrides": {
