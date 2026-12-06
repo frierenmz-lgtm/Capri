@@ -17,20 +17,29 @@ import {
   wavToPcm24k,
 } from "@/lib/voice.server";
 
-/** Minimal WAV: RIFF header, fmt chunk, data chunk with 16-bit samples. */
+/** Minimal WAV: RIFF header, fmt chunk, data chunk. Samples are the raw stored
+ * values for the chosen format: PCM8 bytes 0-255, PCM16/24/32 signed ints,
+ * float32 values -1..1; interleaved across channels for stereo. `format`
+ * 0xfffe writes a WAVE_FORMAT_EXTENSIBLE fmt chunk whose subformat is the
+ * real format tag. */
 function buildWav(opts: {
+  format?: number;
+  subformat?: number;
   channels?: number;
   bits?: number;
   sampleRate?: number;
   fmtSize?: number;
   samples?: number[];
 } = {}) {
+  const format = opts.format ?? 1;
+  const sampleFormat = format === 0xfffe ? (opts.subformat ?? 1) : format;
   const channels = opts.channels ?? 1;
   const bits = opts.bits ?? 16;
   const sampleRate = opts.sampleRate ?? 24000;
-  const fmtSize = opts.fmtSize ?? 16;
+  const fmtSize = opts.fmtSize ?? (format === 0xfffe ? 40 : 16);
   const samples = opts.samples ?? [0, 1000, -1000, 2000];
-  const dataBytes = samples.length * 2;
+  const bytesPerSample = bits / 8;
+  const dataBytes = samples.length * bytesPerSample;
   const total = 12 + 8 + fmtSize + 8 + dataBytes;
   const buf = new ArrayBuffer(total);
   const view = new DataView(buf);
@@ -44,18 +53,37 @@ function buildWav(opts: {
   writeText(12, "fmt ");
   view.setUint32(16, fmtSize, true);
   if (fmtSize >= 16) {
-    view.setUint16(20, 1, true);
+    view.setUint16(20, format, true);
     view.setUint16(22, channels, true);
     view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * channels * (bits / 8), true);
-    view.setUint16(32, channels * (bits / 8), true);
+    view.setUint32(28, sampleRate * channels * bytesPerSample, true);
+    view.setUint16(32, channels * bytesPerSample, true);
     view.setUint16(34, bits, true);
+  }
+  if (format === 0xfffe && fmtSize >= 40) {
+    view.setUint16(36, 22, true); // cbSize
+    view.setUint16(38, bits, true); // valid bits per sample
+    view.setUint32(40, 0, true); // channel mask
+    view.setUint16(44, sampleFormat, true); // subformat tag
+    // GUID tail for KSDATAFORMAT_SUBTYPE_PCM / _IEEE_FLOAT.
+    const tail = [0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71];
+    tail.forEach((b, i) => view.setUint8(46 + i, b));
   }
   const dataOffset = 20 + fmtSize;
   writeText(dataOffset, "data");
   view.setUint32(dataOffset + 4, dataBytes, true);
   const dataStart = dataOffset + 8;
-  samples.forEach((s, i) => view.setInt16(dataStart + i * 2, s, true));
+  samples.forEach((s, i) => {
+    const o = dataStart + i * bytesPerSample;
+    if (sampleFormat === 3) view.setFloat32(o, s, true);
+    else if (bits === 8) view.setUint8(o, s);
+    else if (bits === 16) view.setInt16(o, s, true);
+    else if (bits === 24) {
+      view.setUint8(o, s & 0xff);
+      view.setUint8(o + 1, (s >> 8) & 0xff);
+      view.setUint8(o + 2, (s >> 16) & 0xff);
+    } else if (bits === 32) view.setInt32(o, s, true);
+  });
   return new Uint8Array(buf);
 }
 
@@ -128,9 +156,44 @@ describe("wavToPcm24k", () => {
     expect(pcm?.[0]).toBe(0);
   });
 
-  it("rechaza lo que no es PCM16 mono", () => {
-    expect(wavToPcm24k(buildWav({ channels: 2 }))).toBeNull();
-    expect(wavToPcm24k(buildWav({ bits: 8 }))).toBeNull();
+  it("mezcla estéreo a mono promediando los canales", () => {
+    const pcm = wavToPcm24k(buildWav({ channels: 2, samples: [1000, 2000, -1000, -2000] }));
+    expect(Array.from(pcm ?? [])).toEqual([1500, -1500]);
+  });
+
+  it("decodifica PCM de 8, 24 y 32 bits a PCM16", () => {
+    expect(Array.from(wavToPcm24k(buildWav({ bits: 8, samples: [128, 255, 0] })) ?? [])).toEqual([
+      0, 32512, -32768,
+    ]);
+    expect(
+      Array.from(wavToPcm24k(buildWav({ bits: 24, samples: [0x7fffff, -0x800000] })) ?? []),
+    ).toEqual([32767, -32768]);
+    expect(
+      Array.from(wavToPcm24k(buildWav({ bits: 32, samples: [0x7fffffff, -0x80000000] })) ?? []),
+    ).toEqual([32767, -32768]);
+  });
+
+  it("decodifica float IEEE 32-bit a PCM16", () => {
+    expect(
+      Array.from(wavToPcm24k(buildWav({ format: 3, bits: 32, samples: [0.5, -0.5, 1, -1] })) ?? []),
+    ).toEqual([16384, -16384, 32767, -32768]);
+  });
+
+  it("acepta WAVE_FORMAT_EXTENSIBLE con subformato PCM o float", () => {
+    expect(
+      Array.from(wavToPcm24k(buildWav({ format: 0xfffe, subformat: 1 })) ?? []),
+    ).toEqual([0, 1000, -1000, 2000]);
+    expect(
+      Array.from(
+        wavToPcm24k(buildWav({ format: 0xfffe, subformat: 3, bits: 32, samples: [0.5, -0.5] })) ??
+          [],
+      ),
+    ).toEqual([16384, -16384]);
+  });
+
+  it("rechaza lo que no es un WAV reproducible", () => {
+    expect(wavToPcm24k(buildWav({ format: 6 }))).toBeNull();
+    expect(wavToPcm24k(buildWav({ bits: 12 }))).toBeNull();
     expect(wavToPcm24k(new Uint8Array([1, 2, 3]))).toBeNull();
     const notWav = buildWav();
     notWav[0] = "X".charCodeAt(0);

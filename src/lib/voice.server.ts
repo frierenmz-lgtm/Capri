@@ -39,8 +39,10 @@ function sseEvent(payload: unknown) {
 /**
  * Groq TTS answers with a WAV file. The client plays raw PCM16 mono at
  * 24 kHz, so parse the WAV header, keep the PCM data and resample to
- * 24 kHz when the file uses another rate. Returns null for anything that
- * is not PCM16 mono audio.
+ * 24 kHz when the file uses another rate. Accepts the WAV variants a
+ * TTS service can return: PCM 8/16/24/32-bit and IEEE float 32-bit,
+ * plain or WAVE_FORMAT_EXTENSIBLE, mono or stereo (stereo is downmixed
+ * by averaging the channels). Returns null for anything else.
  */
 export function wavToPcm24k(bytes: Uint8Array): Int16Array | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -67,6 +69,12 @@ export function wavToPcm24k(bytes: Uint8Array): Int16Array | null {
       channels = view.getUint16(body + 2, true);
       sampleRate = view.getUint32(body + 4, true);
       bitsPerSample = view.getUint16(body + 14, true);
+      // WAVE_FORMAT_EXTENSIBLE: the real format is the subformat GUID's
+      // first two bytes, at body + 24 (fmt size must be at least 40).
+      if (format === 0xfffe) {
+        if (size < 40) return null;
+        format = view.getUint16(body + 24, true);
+      }
     } else if (id === "data") {
       dataStart = body;
       dataLength = size;
@@ -74,11 +82,42 @@ export function wavToPcm24k(bytes: Uint8Array): Int16Array | null {
     }
     offset = body + size + (size % 2);
   }
-  if (format !== 1 || channels !== 1 || !sampleRate || bitsPerSample !== 16 || dataStart < 0)
-    return null;
-  const frames = Math.floor(dataLength / 2);
+  if (!sampleRate || dataStart < 0 || (channels !== 1 && channels !== 2)) return null;
+  const bytesPerSample = (bitsPerSample ?? 0) / 8;
+  const isPcm = format === 1 && [1, 2, 3, 4].includes(bytesPerSample);
+  const isFloat = format === 3 && bytesPerSample === 4;
+  if (!isPcm && !isFloat) return null;
+  const frameBytes = bytesPerSample * (channels ?? 1);
+  const frames = Math.floor(dataLength / frameBytes);
+  if (frames <= 0) return null;
+  // Decode one frame (all channels) to a single int16 sample, averaging
+  // stereo channels, then resample to 24 kHz.
+  const decodeChannel = (at: number): number => {
+    if (isFloat) {
+      const s = Math.max(-1, Math.min(1, view.getFloat32(at, true)));
+      return Math.round(s * (s < 0 ? 32768 : 32767));
+    }
+    switch (bytesPerSample) {
+      case 1:
+        return (view.getUint8(at) - 128) * 256;
+      case 2:
+        return view.getInt16(at, true);
+      case 3: {
+        let v = view.getUint8(at) | (view.getUint8(at + 1) << 8) | (view.getUint8(at + 2) << 16);
+        if (v & 0x800000) v -= 1 << 24;
+        return Math.trunc(v / 256);
+      }
+      default:
+        return Math.trunc(view.getInt32(at, true) / 65536);
+    }
+  };
   const pcm = new Int16Array(frames);
-  for (let i = 0; i < frames; i++) pcm[i] = view.getInt16(dataStart + i * 2, true);
+  for (let i = 0; i < frames; i++) {
+    const base = dataStart + i * frameBytes;
+    pcm[i] = channels === 2
+      ? Math.round((decodeChannel(base) + decodeChannel(base + bytesPerSample)) / 2)
+      : decodeChannel(base);
+  }
   if (sampleRate === 24000) return pcm;
   const outLength = Math.max(1, Math.round((frames * 24000) / sampleRate));
   const resampled = new Int16Array(outLength);
@@ -162,9 +201,20 @@ export async function handleSpeech(request: Request) {
       }
       return json(502, "No se pudo generar el audio.");
     }
-    const pcm = wavToPcm24k(new Uint8Array(await upstream.arrayBuffer()));
+    const raw = new Uint8Array(await upstream.arrayBuffer());
+    const pcm = wavToPcm24k(raw);
     if (!pcm) {
-      console.error("speech", "unexpected audio format from Groq");
+      // Log what Groq actually sent (content type, size and the first 16
+      // header bytes only — no audio, no user text) so the next failure
+      // shows whether it was a WAV variant, another audio format or an
+      // error payload, instead of guessing.
+      console.error(
+        "speech",
+        "unexpected audio format from Groq",
+        upstream.headers.get("content-type"),
+        raw.length,
+        String.fromCharCode(...raw.subarray(0, 16)),
+      );
       return json(502, "No se pudo generar el audio.");
     }
     audio = pcmToBase64(pcm);
