@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Download, Loader2, LogOut, Trash2, Plus, Pencil, X, Check } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { loadConversationArchive } from "@/lib/conversation-export";
 import { getVoiceMode, setVoiceMode, type VoiceMode } from "@/lib/voice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -38,7 +39,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function SettingsDialog({ trigger, personality }: { trigger: ReactNode; personality: ReactNode }) {
   const [email, setEmail] = useState<string>("");
-  const [busy, setBusy] = useState<"export" | "delete" | "memory" | null>(null);
+  const [busy, setBusy] = useState<"export-markdown" | "export-json" | "delete" | "memory" | null>(
+    null,
+  );
   const [memories, setMemories] = useState<Array<{ id: string; category: string; content: string; updated_at: string; source?: string; importance?: number; expires_at?: string | null }>>([]);
   const [memoryContent, setMemoryContent] = useState("");
   const [autoMemory, setAutoMemory] = useState(true);
@@ -152,8 +155,8 @@ export function SettingsDialog({ trigger, personality }: { trigger: ReactNode; p
     setMemoryCategory(memory.category);
   }
 
-  async function exportAll() {
-    setBusy("export");
+  async function exportAllMarkdown() {
+    setBusy("export-markdown");
     try {
       const { data: threads, error } = await supabase
         .from("threads")
@@ -180,6 +183,25 @@ export function SettingsDialog({ trigger, personality }: { trigger: ReactNode; p
       URL.revokeObjectURL(a.href);
     } catch {
       toast.error("No se pudo exportar.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function exportAllJson() {
+    setBusy("export-json");
+    try {
+      const archive = await loadConversationArchive(supabase);
+      const blob = new Blob([JSON.stringify(archive, null, 2)], {
+        type: "application/json;charset=utf-8",
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `capri-conversaciones-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch {
+      toast.error("No se pudo exportar el historial en JSON.");
     } finally {
       setBusy(null);
     }
@@ -300,8 +322,23 @@ export function SettingsDialog({ trigger, personality }: { trigger: ReactNode; p
             </div>
           </Section>
           <Section title="Tus datos">
-            <Button variant="outline" className="h-11 w-full justify-start gap-2" onClick={exportAll} disabled={!!busy}>
-              {busy === "export" ? <Loader2 className="animate-spin" /> : <Download />} Exportar todas las conversaciones
+            <Button
+              variant="outline"
+              className="h-11 w-full justify-start gap-2"
+              onClick={exportAllMarkdown}
+              disabled={!!busy}
+            >
+              {busy === "export-markdown" ? <Loader2 className="animate-spin" /> : <Download />}{" "}
+              Exportar en Markdown
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11 w-full justify-start gap-2"
+              onClick={exportAllJson}
+              disabled={!!busy}
+            >
+              {busy === "export-json" ? <Loader2 className="animate-spin" /> : <Download />}{" "}
+              Exportar en JSON
             </Button>
             <AlertDialog>
               <AlertDialogTrigger asChild>
