@@ -1,81 +1,69 @@
-# Capri roadmap
+# Capri — roadmap
 
-## Estado actual
+Estado contrastado con el código rastreado en `3c9b3d4`. `[x]` significa que la función existe en este commit; **no** confirma que esté desplegada ni que los servicios externos estén configurados.
 
-- [x] Editar mensajes enviados y regenerar la última respuesta de Capri
-- [x] Dictar mensajes con el micrófono y leer respuestas en voz alta
-- [x] Compartir conversaciones mediante enlaces públicos de solo lectura
-- [x] Adjuntar y analizar imágenes
-- [x] Leer documentos adjuntos (PDF, TXT, CSV y archivos de texto/código compatibles)
-- [x] Buscar información web durante las respuestas mediante la herramienta de búsqueda
-- [x] Exponer herramientas MCP de solo lectura para listar, buscar y leer conversaciones
-- [x] Guardar conversaciones, mensajes e instrucciones personalizadas en Supabase
+## Implementado en el código de este commit
 
-## Trabajo pendiente
+### Chat y conversaciones
+- [x] Autenticación y rutas de chat por cuenta; las conversaciones y mensajes se guardan con reglas de propietario en Supabase.
+- [x] Respuestas en streaming, edición de mensajes, regeneración de la última respuesta, fijar conversaciones e instrucciones personalizadas.
+- [x] Selector de modelo por conversación y búsqueda web desde el chat.
+- [x] Enlaces compartidos de solo lectura.
 
-### Fase 1: estabilización web
-- [ ] Instalar dependencias de forma reproducible y confirmar la compilación de producción
-- [ ] Ejecutar y corregir la suite de pruebas y ESLint
-- [ ] Revisar límites de solicitudes, validación de entradas y autorización en rutas del servidor
-- [ ] Verificar configuración y políticas RLS de Supabase en el proyecto conectado
+### Archivos, proyectos y estudio
+- [x] Adjuntar imágenes y documentos compatibles; el código limita las imágenes a 4 por mensaje y 5 MiB cada una, y el texto extraído de documentos a 60.000 caracteres.
+- [x] Proyectos con instrucciones y archivos como contexto de chat.
+- [x] Modo estudio para generar cuestionarios a partir de archivos de proyecto o de un tema libre.
 
-### Fase 2: motor de IA en la nube
-- [ ] Verificar streaming, cancelación, errores del proveedor y límites de uso
-- [ ] Añadir controles de configuración de modelo cuando el proveedor los permita
+### Memoria y voz
+- [x] Memoria persistente editable y eliminable, extracción automática configurable y recuperación léxica de recuerdos relevantes.
+- [x] Dictado/transcripción y lectura de respuestas en voz alta, con límites de uso por cuenta.
 
-### Fase 3: memoria
-- [ ] Diseñar memoria de usuario independiente del historial de chat
-- [ ] Añadir extracción, edición, eliminación y recuperación de recuerdos con autorización del usuario
+### Integraciones y robustez
+- [x] Herramientas MCP de solo lectura para listar, buscar y leer conversaciones; hay rutas y soporte OAuth en el código.
+- [x] Validación de solicitudes y límites de tamaño, cancelación de solicitudes de chat, reintentos de llamadas a proveedores y límites de uso para chat, estudio y voz.
+- [x] CSP con nonce por solicitud, registro de errores de servidor/navegador y service worker que conserva recursos estáticos, no páginas de navegación.
 
-### Fase 4: capacidades y experiencia
-- [ ] Probar voz, imágenes y documentos con archivos reales y límites de tamaño
-- [ ] Probar herramientas MCP y el flujo OAuth de extremo a extremo
-- [ ] Mejorar accesibilidad, estados de carga y manejo de errores
+## Pendiente o por validar
 
-### Fase 5: publicación
-- [ ] Ejecutar pruebas de regresión en entorno de producción
-- [ ] Verificar secretos, variables de entorno, políticas de almacenamiento y registros
-- [ ] Documentar despliegue, recuperación y mantenimiento
+### Trabajo aún no integrado en este commit
+- [ ] Integrar y validar el refuerzo de propiedad de recursos relacionados de `0019_related_resource_ownership.sql` (issue #2). No está en `3c9b3d4`; no contarlo como implementado en `main`.
+- [ ] Integrar y validar en `main` la exportación JSON estructurada de conversaciones (issue #3). El PR #7 sigue abierto contra `main`; el head publicado actual es `13021ac44017da447021f1bb8638bef70e675130` y no se ha integrado.
+  - La exportación desde Ajustes incluye las conversaciones propias en JSON y conserva la exportación Markdown; el JSON incluye IDs, títulos, fechas, rol y texto, adjuntos por nombre/MIME y fuentes HTTP(S) filtradas.
+  - **Head publicado del PR #7, bloqueado por QA:** el head sigue en `13021ac44017da447021f1bb8638bef70e675130`. NANA reprodujo falsos positivos en `/api/code/lookup`, `/session/new` y `?password_policy=strong`; no hay regresiones para esos tres casos y no debe aprobarse este head todavía. ORION también señaló posibles bypasses de alias de códigos de verificación en query y rutas; no se consideran corregidos en el head publicado.
+  - **Límite explícito:** un segmento de ruta opaco sin etiqueta ni patrón reconocible no se puede identificar con fiabilidad como secreto; la limitación debe seguir documentada y probada.
+  - GitHub muestra aprobados `Vercel` y `Vercel Preview Comments` para `13021ac`, pero no hay check remoto de Vitest; build y headers no fueron revisados en esta QA. Los checks verdes no sustituyen estas verificaciones ni la aprobación de QA.
+  - **Diff local de ZERO, distinto del head publicado:** tras corregir los hallazgos previos (`csrf_token`, `recovery_token`, `signing_key` en query/rutas y falsos positivos como `/verify/help`), NANA aprobó la nueva versión en los casos revisados: no encontró fugas ni falsos positivos importantes. Los ejemplos de URLs sensibles e inocuas dentro del cuerpo pasan. Esta aprobación corresponde solo al diff local, no al head público `13021ac`.
+  - **Paginación por verificar:** queda como riesgo condicional. No hay evidencia de un límite efectivo inferior a 500 ni una prueba de truncamiento silencioso; verificar ambos antes de cerrar el hallazgo, sin presentarlos como fallos ya demostrados.
+  - La versión local aprobada sigue sin commit ni push y no está publicada en el PR #7.
+  - **Verificación local de esa versión:** ORION reporta 84/84 pruebas enfocadas, 346 aprobadas y 2 omitidas en la suite completa; ESLint, TypeScript, Prettier y `git diff --check` también pasan. Son resultados locales, no checks remotos ni validación del head público `13021ac`; no se ha informado un check remoto de Vitest para esta corrección.
+  - La revisión de NANA aprueba la versión local en los casos cubiertos, pero no equivale a aprobar el head público. No se ha actualizado ni publicado código en el PR #7; validar el head publicado cuando la corrección se publique antes de cambiar su estado.
+  - No se ha hecho merge ni despliegue en producción.
+- [ ] Integrar y validar la expiración de enlaces compartidos de `0020_share_link_expiration.sql` (issue #5). El PR #8 está abierto contra `main`; el cambio no está en `3c9b3d4` y los enlaces compartidos de este commit no deben considerarse expirables ni la función desplegada.
+- [ ] Decidir si los recordatorios y notificaciones push siguen en alcance: la migración `0011_reminders.sql` define tablas, pero en este commit no se encontraron la interfaz ni el proceso que los entrega.
+- [ ] Añadir recuperación semántica/embeddings para la memoria, si se mantiene como objetivo; la recuperación actual es léxica.
 
-> Alcance del proyecto: aplicación web conectada a servicios de IA en la nube. El desarrollo Android, los modelos locales y el modo sin conexión quedan fuera del alcance.
+### Calidad local del repositorio
+- [ ] Corregir ESLint/Prettier. En esta revisión, `npm run lint` terminó con 772 errores y 19 avisos (771 errores aparecen como potencialmente corregibles automáticamente).
+- [ ] Alinear y documentar la instalación reproducible: el repositorio rastrea `bun.lock`, mientras que el README indica `npm install`; esta revisión no hizo una instalación limpia desde el lockfile.
+- [ ] Completar una revisión de accesibilidad y estados de carga/error en los flujos principales.
 
+### Validaciones que requieren entorno externo o pruebas manuales
+- [ ] Confirmar en el proyecto Supabase conectado qué migraciones `0000`–`0018` están aplicadas, y verificar políticas RLS, bucket y cuotas de almacenamiento. El repositorio contiene SQL; no permite determinar el estado remoto.
+- [ ] Probar aislamiento con dos cuentas reales, incluidos los límites entre conversaciones, proyectos, archivos y enlaces compartidos.
+- [ ] Probar en servicios reales el streaming, la cancelación, los límites y los errores del proveedor; las pruebas locales no acreditan el comportamiento con credenciales o cuotas de producción.
+- [ ] Completar pruebas de extremo a extremo con archivos reales para imágenes, documentos y voz, y probar MCP/OAuth contra el despliegue conectado.
+- [ ] Ejecutar regresión en producción y documentar despliegue, recuperación y mantenimiento.
 
-## Seguridad web (revisión 2026-11-08)
+## Estado del PR #9
 
-- [x] Reforzar RLS para impedir que un usuario reasigne mensajes a conversaciones ajenas.
-- [x] Restringir roles y estructura JSON de mensajes en la base de datos.
-- [x] Aplicar límites de lectura del cuerpo HTTP en voz y transcripción, incluso cuando la petición llega por streaming sin `Content-Length`.
-- [x] Ignorar archivos `.env` en Git para reducir el riesgo de publicar credenciales.
-- [ ] Aplicar la migración `0006_rls_message_ownership` en el proyecto Supabase antes de desplegar estos cambios.
-- [ ] Configurar límites de almacenamiento y cuotas de uso en Supabase/Lovable Cloud.
-- [ ] Implementar rate limiting por usuario para chat, voz y transcripción.
-- [ ] Ejecutar pruebas de integración con dos usuarios distintos y verificar que no pueden leer ni modificar los datos del otro.
+El PR #9 sigue abierto contra `main`. Esta actualización documental distingue el head publicado del PR #7 (`13021ac`), bloqueado por QA, del diff local de ZERO, aprobado por NANA en los casos cubiertos pero aún sin commit, push ni publicación. No modifica código del PR #7, no hace merge y no despliega a producción.
 
+## Verificación local de este commit
 
-## Revisión del motor de IA en la nube (8 de noviembre de 2026)
+- `npm test`: pasó; 32 archivos de prueba, 262 pruebas aprobadas y 2 omitidas. La parte de seguridad también compiló la aplicación y pasó sus 4 pruebas.
+- `npm run lint`: no pasó; resultado registrado arriba.
 
-- El chat utiliza Lovable AI Gateway mediante el SDK de AI.
-- Las respuestas se transmiten como UI message stream y los errores se traducen a mensajes legibles.
-- Se desactivó el envío de resúmenes de razonamiento al navegador: la interfaz no los muestra y no deben guardarse como partes de los mensajes.
-- Se retiró la solicitud de contenido de razonamiento cifrado, que no era necesario para la interfaz.
-- Se limitó la generación automática de títulos a 32 tokens para evitar respuestas innecesariamente largas.
-- Pendiente: probar streaming, cancelación, respuestas 402/429 y fallos del proveedor con credenciales reales de Lovable Cloud.
+## Alcance
 
-
-## Memoria persistente controlada por el usuario (8 de noviembre de 2026)
-
-- Añadida la tabla `capri_memories` con políticas RLS por propietario.
-- Se pueden añadir, editar y eliminar recuerdos desde Ajustes, con categorías y un límite de 500 caracteres por entrada.
-- La extracción automática está activada por defecto y se puede desactivar desde Ajustes.
-- El servidor recupera recuerdos de la cuenta autenticada y selecciona hasta diez por coincidencia léxica con el último mensaje; si no hay coincidencias, usa hasta cinco recuerdos recientes.
-- La memoria se añade como contexto, no como instrucciones; el mensaje actual del usuario tiene prioridad.
-- Pendiente: aplicar la migración en Supabase y verificar consultas CRUD y recuperación con dos cuentas distintas.
-
-
-## Memoria automática (2026-11-08)
-- Extracción automática de hasta tres recuerdos por turno a partir de afirmaciones explícitas del usuario.
-- Exclusión explícita de datos sensibles, secretos, hipótesis y datos de terceros.
-- Categoría, importancia, origen y caducidad opcional para cada recuerdo.
-- Consolidación aproximada por coincidencia léxica dentro de la misma categoría y límite de 120 recuerdos, preservando primero los manuales.
-- La recuperación sigue siendo léxica; embeddings y búsqueda semántica quedan pendientes.
-- Requiere aplicar las migraciones 0007, 0008 y 0009 en Supabase antes de probar.
+Aplicación web conectada a servicios de IA en la nube. Android nativo, modelos locales y modo sin conexión quedan fuera del alcance actual.
