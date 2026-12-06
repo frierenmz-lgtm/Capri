@@ -28,7 +28,7 @@ Estado contrastado con el código rastreado en `3c9b3d4`. `[x]` significa que la
 
 ### Trabajo aún no integrado en este commit
 - [ ] Integrar y validar el refuerzo de propiedad de recursos relacionados de `0019_related_resource_ownership.sql` (issue #2). No está en `3c9b3d4`; no contarlo como implementado en `main`.
-- [ ] **Bloqueado:** integrar y validar en `main` la exportación JSON estructurada de conversaciones (issue #3). El PR #7 sigue abierto contra `main`; su último commit publicado es `0ffdc4a`, que normaliza mayúsculas y separadores, cubre familias de parámetros, añade regresiones para alias y conserva `q`, `page`, `lang` y `utm_source`. ZERO reportó 22 pruebas de exportación, `npm test` (total no confirmado) y ESLint/Prettier focalizados aprobados; esos resultados no son checks de CI ni una validación final del head. GitHub muestra únicamente checks de Vercel exitosos, no una ejecución de pruebas en CI; la vista previa fue automática. ORION encontró que `oobCode`/`oob_code` aún puede pasar sin redacción y contener códigos de verificación de un solo uso. Mantener bloqueado hasta redactar ese alias y añadir regresiones; después hace falta la revisión final de ORION. No hubo merge ni despliegue manual; no contarlo como integrado ni desplegado.
+- [ ] **Bloqueado:** integrar y validar en `main` la exportación JSON estructurada de conversaciones (issue #3). El PR #7 sigue abierto contra `main`; su último commit publicado es `d1713cff`, que añade la redacción de `oobCode`/`oob_code` y variantes con regresiones, además de las mejoras previas de normalización y familias de parámetros; conserva `q`, `page`, `lang`, `utm_source`, `country_code` y otros parámetros inocuos. ZERO reportó que la suite de exportación pasó 29/29; el total global de `npm test` no está confirmado. GitHub muestra únicamente checks de Vercel, ambos exitosos; la vista previa fue automática. El resultado 29/29 es reportado, no un check de CI. Sigue pendiente la revisión final de ORION: no declarar listo ni integrado. No hubo merge ni despliegue manual; no contarlo como integrado ni desplegado.
 - [ ] Integrar y validar la expiración de enlaces compartidos de `0020_share_link_expiration.sql` (issue #5). El PR #8 está abierto contra `main`; el cambio no está en `3c9b3d4` y los enlaces compartidos de este commit no deben considerarse expirables ni la función desplegada.
 - [ ] Decidir si los recordatorios y notificaciones push siguen en alcance: la migración `0011_reminders.sql` define tablas, pero en este commit no se encontraron la interfaz ni el proceso que los entrega.
 - [ ] Añadir recuperación semántica/embeddings para la memoria, si se mantiene como objetivo; la recuperación actual es léxica.
@@ -47,7 +47,7 @@ Estado contrastado con el código rastreado en `3c9b3d4`. `[x]` significa que la
 
 ## Estado del PR #9
 
-El PR #9 sigue abierto; GitHub lo marca `CLEAN` y `MERGEABLE` (no `UNSTABLE`). No se ha hecho merge.
+El PR #9 sigue abierto y no se ha hecho merge. GitHub lo marca `CLEAN` y `MERGEABLE` (no `UNSTABLE`); sus checks visibles de Vercel están exitosos.
 
 ## Verificación local de este commit
 
