@@ -79,9 +79,12 @@ describe("installable app", () => {
     expect(sw).toContain('addEventListener("activate"');
     // Las llamadas a la API nunca se cachean.
     expect(sw).toContain('/api/');
-    // Solo se guardan las respuestas buenas: una página de error descargada
-    // durante un despliegue no debe quedar como la página que sirve la app.
-    expect(sw).toContain('"capri-v6"');
+    // Las páginas nunca se guardan en caché: una página guardada durante un
+    // despliegue dejó la app en blanco en 2026-12-05. Solo los activos
+    // estáticos se cachean (un único cache.put en todo el archivo).
+    expect(sw).toContain('"capri-v7"');
+    expect(sw).toContain('request.mode === "navigate"');
+    expect(sw.split("cache.put").length - 1).toBe(1);
     expect(sw).toContain("if (response.ok)");
   });
 });

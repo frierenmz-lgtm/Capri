@@ -1,8 +1,8 @@
-// Capri service worker: keeps the installed app usable offline.
-// Versioned cache; API calls and cross-origin requests always go to the network.
-// Bumped to v6 on 2026-12-05: the old cache could hold a bad page cached
-// during a deploy, and activation deletes every cache except this one.
-const CACHE = "capri-v6";
+// Capri service worker: speeds up repeat visits by caching static assets.
+// Navigations are never cached and never served from the cache: a page saved
+// during a deploy window left the app blank on phones where it was installed
+// (2026-12-05); the app needs the network anyway. Bumped to v7 on 2026-12-05.
+const CACHE = "capri-v7";
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -25,21 +25,11 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
-    // App pages: fresh when online, cached shell when offline. Only OK
-    // responses are cached: an error page fetched during a deploy window
-    // must never become the page the app serves afterwards.
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request)),
-    );
-    return;
+    // Pages always come from the network: never cache them, never serve a
+    // cached one. A page saved during a deploy window once left the app
+    // blank on phones where it was installed, and the cached copy kept
+    // being served instead of the fresh page.
+    return; // let the browser handle the navigation
   }
 
   // Static assets (JS, CSS, fonts, images): serve from cache, refresh in the background.
