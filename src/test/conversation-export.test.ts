@@ -155,6 +155,13 @@ describe("exportación estructurada de conversaciones", () => {
     "authorization__token",
     "OAuthSignature",
     "auth_code",
+    "oobCode",
+    "oob_code",
+    "OobCode",
+    "OOB_CODE",
+    "oob-code",
+    "OOB.Code",
+    "oob code",
     "X-Amz-Signature",
   ])("descarta URLs cuyo query string contiene el parámetro sensible %s", (parameter) => {
     expect(safeSourceUrl(`https://example.com/recurso?${parameter}=secret-value`)).toBeNull();

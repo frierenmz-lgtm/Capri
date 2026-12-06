@@ -81,7 +81,7 @@ function isSensitiveUrlParameter(name: string): boolean {
   return (
     /(?:token|secret|credential|password|passwd|signature|authorization)/.test(normalized) ||
     /^(?:auth|oauth|bearer|jwt)$/.test(normalized) ||
-    /^(?:(?:oauth|auth|authorization)?code(?:verifier|challenge)?|(?:oauth|auth)state)$/.test(
+    /^(?:(?:oauth|auth|authorization)?code(?:verifier|challenge)?|(?:oauth|auth)state|oobcode)$/.test(
       normalized,
     ) ||
     /^(?:key|sig|apikey|accesskey|privatekey|clientkey)$/.test(normalized) ||
