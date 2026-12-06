@@ -79,5 +79,9 @@ describe("installable app", () => {
     expect(sw).toContain('addEventListener("activate"');
     // Las llamadas a la API nunca se cachean.
     expect(sw).toContain('/api/');
+    // Solo se guardan las respuestas buenas: una página de error descargada
+    // durante un despliegue no debe quedar como la página que sirve la app.
+    expect(sw).toContain('"capri-v6"');
+    expect(sw).toContain("if (response.ok)");
   });
 });
