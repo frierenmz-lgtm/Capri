@@ -33,9 +33,10 @@ Estado contrastado con el código rastreado en `3c9b3d4`. `[x]` significa que la
   - El código filtra por la sesión autenticada, pagina resultados y aborta si falla una página. ORION también señaló posibles bypasses de los alias `verification_code`, `mfa_code`, `otp_code`, `verify_code`, `verifycode` y `email_otp` en query y rutas; no declarar resueltos esos hallazgos sin revisión del cambio correspondiente.
   - **Límite explícito:** un segmento de ruta opaco sin etiqueta ni patrón reconocible no se puede identificar con fiabilidad como secreto; la limitación debe seguir documentada y probada.
   - **Head público bloqueado por QA:** NANA reprodujo falsos positivos en `/api/code/lookup`, `/session/new` y `?password_policy=strong`; no existen pruebas de regresión para estos tres casos. Recomienda no aprobar `13021ac` todavía.
-  - **Pruebas del head público reportadas por NANA:** Vitest ejecutó 84 pruebas enfocadas de exportación y, en la suite general, 346 aprobadas y 2 omitidas. La descripción publicada del PR #7 todavía dice 54 y 316, respectivamente. No hay check remoto de Vitest; build y headers no fueron revisados en esta QA. Los checks `Vercel` y `Vercel Preview Comments` están aprobados, pero no sustituyen estas verificaciones ni una aprobación de QA.
-  - **Trabajo local de ZERO, aún no publicado ni revisado:** reporta que acotó los falsos positivos para permitir `/api/code/lookup`, `/session/new` y `password_policy`, manteniendo el bloqueo de `/session/<valor>` y códigos etiquetados. Reporta 84/84 pruebas enfocadas, 346 aprobadas y 2 omitidas, además de Prettier, ESLint y TypeScript aprobados. No ha hecho commit ni modificado el PR #7; estos resultados no acreditan el head público ni una revisión independiente del cambio local.
-  - ZERO compartió con ORION el diff local basado en `13021ac`, limitado a `conversation-export.ts` y sus pruebas; NANA lo está revisando de forma independiente. El head publicado `13021ac` permanece bloqueado; la corrección debe publicarse y pasar la revisión de NANA antes de considerarlo listo. No hay resultados de QA publicados para un nuevo head.
+  - GitHub muestra aprobados `Vercel` y `Vercel Preview Comments` para `13021ac`, pero no hay check remoto de Vitest; build y headers no fueron revisados en esta QA. Los checks verdes no sustituyen estas verificaciones ni la aprobación de QA.
+  - **Diff local de ZERO, no publicado y no aprobado:** NANA comprobó que corrige los tres falsos positivos anteriores, pero encontró códigos expuestos en `email_one_time_code`, `sms_one_time_code` y `phone_one_time_code` en query y fragmento, y en `/api/sms_one_time_code/123456`. ZERO ampliará el diff con estos alias y conservará las pruebas de casos inocuos; no hará commit ni push antes de otra revisión.
+  - **Pruebas del diff local:** NANA reportó 84/84 pruebas enfocadas de exportación y 346 aprobadas con 2 omitidas en la suite completa. ZERO también reportó Prettier, ESLint y TypeScript aprobados localmente. No son checks remotos ni demuestran una corrección publicada del head `13021ac`. La descripción del PR #7 aún indica los conteos anteriores, 54 y 316.
+  - El diff local, basado en `13021ac` y limitado a `conversation-export.ts` y sus pruebas, fue compartido por ZERO con ORION y revisado por NANA; requiere correcciones y otra revisión independiente. El head público permanece bloqueado: no aprobar el PR #7 hasta publicar la corrección y superar la revisión de NANA.
   - No se ha hecho merge ni despliegue en producción.
 - [ ] Integrar y validar la expiración de enlaces compartidos de `0020_share_link_expiration.sql` (issue #5). El PR #8 está abierto contra `main`; el cambio no está en `3c9b3d4` y los enlaces compartidos de este commit no deben considerarse expirables ni la función desplegada.
 - [ ] Decidir si los recordatorios y notificaciones push siguen en alcance: la migración `0011_reminders.sql` define tablas, pero en este commit no se encontraron la interfaz ni el proceso que los entrega.
@@ -55,7 +56,7 @@ Estado contrastado con el código rastreado en `3c9b3d4`. `[x]` significa que la
 
 ## Estado del PR #9
 
-El PR #9 sigue abierto contra `main` y no se ha hecho merge. Este roadmap distingue el head público bloqueado del PR #7 en `13021ac` del trabajo local reportado por ZERO, aún sin publicar ni revisar.
+El PR #9 sigue abierto contra `main` y no se ha hecho merge. Este roadmap distingue el head público bloqueado del PR #7 en `13021ac` del diff local de ZERO, también bloqueado por NANA y aún sin publicar.
 
 ## Verificación local de este commit
 
