@@ -2,8 +2,19 @@ import { queryOptions } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
 import { supabase } from "@/integrations/supabase/client";
 import type { ChatModelId } from "./models";
+import {
+  DEFAULT_SHARE_EXPIRATION,
+  getShareExpiresAt,
+  type ShareExpiration,
+} from "./share-expiration";
 
-export type Thread = { id: string; title: string; updated_at: string; pinned: boolean; project_id: string | null };
+export type Thread = {
+  id: string;
+  title: string;
+  updated_at: string;
+  pinned: boolean;
+  project_id: string | null;
+};
 
 /** Splits a thread list (already ordered pinned-first) into its pinned group and the rest, keeping each group's order. */
 export function splitPinned(threads: Thread[]): { pinned: Thread[]; rest: Thread[] } {
@@ -55,7 +66,10 @@ export async function createThread(projectId?: string | null): Promise<string> {
 }
 
 export async function moveThreadToProject(threadId: string, projectId: string | null) {
-  const { error } = await supabase.from("threads").update({ project_id: projectId }).eq("id", threadId);
+  const { error } = await supabase
+    .from("threads")
+    .update({ project_id: projectId })
+    .eq("id", threadId);
   if (error) throw error;
 }
 
@@ -70,7 +84,7 @@ export const threadQuery = (threadId: string) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("threads")
-        .select("id,title,custom_instructions,share_id,model,project_id")
+        .select("id,title,custom_instructions,share_id,share_expires_at,model,project_id")
         .eq("id", threadId)
         .maybeSingle();
       if (error) throw error;
@@ -89,14 +103,20 @@ export async function saveThreadPinned(threadId: string, pinned: boolean) {
 }
 
 export async function saveThreadInstructions(threadId: string, value: string) {
-  const { error } = await supabase.from("threads").update({ custom_instructions: value }).eq("id", threadId);
+  const { error } = await supabase
+    .from("threads")
+    .update({ custom_instructions: value })
+    .eq("id", threadId);
   if (error) throw error;
 }
 
 export const settingsQuery = queryOptions({
   queryKey: ["settings"],
   queryFn: async () => {
-    const { data, error } = await supabase.from("user_settings").select("default_instructions").maybeSingle();
+    const { data, error } = await supabase
+      .from("user_settings")
+      .select("default_instructions")
+      .maybeSingle();
     if (error) throw error;
     return { default_instructions: data?.default_instructions ?? "" };
   },
@@ -115,9 +135,33 @@ export async function saveDefaultInstructions(value: string) {
 }
 
 /** Turns the public read-only link on (new random id) or off (null). */
-export async function setThreadShare(threadId: string, on: boolean): Promise<string | null> {
+export async function setThreadShare(
+  threadId: string,
+  on: boolean,
+  expiration: ShareExpiration = DEFAULT_SHARE_EXPIRATION,
+): Promise<string | null> {
   const share_id = on ? crypto.randomUUID() : null;
-  const { error } = await supabase.from("threads").update({ share_id }).eq("id", threadId);
+  const share_expires_at = on ? getShareExpiresAt(expiration) : null;
+  const { data, error } = await supabase
+    .from("threads")
+    .update({ share_id, share_expires_at })
+    .eq("id", threadId)
+    .select("id")
+    .maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error("No se encontró la conversación.");
   return share_id;
+}
+
+export async function updateThreadShareExpiration(threadId: string, expiration: ShareExpiration) {
+  const share_expires_at = getShareExpiresAt(expiration);
+  const { data, error } = await supabase
+    .from("threads")
+    .update({ share_expires_at })
+    .eq("id", threadId)
+    .not("share_id", "is", null)
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("No hay un enlace activo para cambiar.");
 }

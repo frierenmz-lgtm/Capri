@@ -61,6 +61,7 @@ export type Database = {
           pinned: boolean
           project_id: string | null
           share_id: string | null
+          share_expires_at: string | null
           title: string
           updated_at: string
           user_id: string
@@ -73,6 +74,7 @@ export type Database = {
           pinned?: boolean
           project_id?: string | null
           share_id?: string | null
+          share_expires_at?: string | null
           title?: string
           updated_at?: string
           user_id?: string
@@ -85,6 +87,7 @@ export type Database = {
           pinned?: boolean
           project_id?: string | null
           share_id?: string | null
+          share_expires_at?: string | null
           title?: string
           updated_at?: string
           user_id?: string
