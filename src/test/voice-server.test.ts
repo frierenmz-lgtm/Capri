@@ -14,6 +14,7 @@ import {
   handleTranscribe,
   parseTranscriptionResponse,
   transcribeAudio,
+  wavHeaderInfo,
   wavToPcm24k,
 } from "@/lib/voice.server";
 
@@ -30,6 +31,8 @@ function buildWav(opts: {
   sampleRate?: number;
   fmtSize?: number;
   samples?: number[];
+  riffSize?: number;
+  dataSize?: number;
 } = {}) {
   const format = opts.format ?? 1;
   const sampleFormat = format === 0xfffe ? (opts.subformat ?? 1) : format;
@@ -48,7 +51,7 @@ function buildWav(opts: {
     for (let i = 0; i < s.length; i++) bytes[offset + i] = s.charCodeAt(i);
   };
   writeText(0, "RIFF");
-  view.setUint32(4, total - 8, true);
+  view.setUint32(4, opts.riffSize ?? total - 8, true);
   writeText(8, "WAVE");
   writeText(12, "fmt ");
   view.setUint32(16, fmtSize, true);
@@ -71,7 +74,7 @@ function buildWav(opts: {
   }
   const dataOffset = 20 + fmtSize;
   writeText(dataOffset, "data");
-  view.setUint32(dataOffset + 4, dataBytes, true);
+  view.setUint32(dataOffset + 4, opts.dataSize ?? dataBytes, true);
   const dataStart = dataOffset + 8;
   samples.forEach((s, i) => {
     const o = dataStart + i * bytesPerSample;
@@ -204,9 +207,33 @@ describe("wavToPcm24k", () => {
     expect(wavToPcm24k(buildWav({ fmtSize: 10 }))).toBeNull();
   });
 
+  it("acepta un WAV en streaming con tamaños 0xFFFFFFFF", () => {
+    // Groq's Orpheus answers carry 0xFFFFFFFF as the RIFF and data sizes
+    // because the total is unknown while streaming; the data is the rest
+    // of the file.
+    const wav = buildWav({ riffSize: 0xffffffff, dataSize: 0xffffffff });
+    expect(Array.from(wavToPcm24k(wav) ?? [])).toEqual([0, 1000, -1000, 2000]);
+  });
+
   it("rechaza datos truncados", () => {
     const wav = buildWav();
     expect(wavToPcm24k(wav.subarray(0, wav.length - 2))).toBeNull();
+  });
+});
+
+describe("wavHeaderInfo", () => {
+  it("describe el fmt y el tamaño de datos", () => {
+    expect(wavHeaderInfo(buildWav())).toBe("fmt=1 ch=1 rate=24000 bits=16 data=8");
+  });
+
+  it("describe un WAV en streaming", () => {
+    expect(wavHeaderInfo(buildWav({ riffSize: 0xffffffff, dataSize: 0xffffffff }))).toBe(
+      "fmt=1 ch=1 rate=24000 bits=16 data=4294967295",
+    );
+  });
+
+  it("dice cuando no es un WAV", () => {
+    expect(wavHeaderInfo(new Uint8Array([1, 2, 3]))).toBe("not-wav");
   });
 });
 

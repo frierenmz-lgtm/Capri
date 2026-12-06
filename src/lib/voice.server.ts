@@ -60,6 +60,16 @@ export function wavToPcm24k(bytes: Uint8Array): Int16Array | null {
     const id = textAt(offset, 4);
     const size = view.getUint32(offset + 4, true);
     const body = offset + 8;
+    if (id === "data") {
+      dataStart = body;
+      // A streaming WAV writer does not know the total size up front and
+      // writes 0xFFFFFFFF as the chunk size (Groq's Orpheus answers do
+      // this); the real data is the rest of the file. Any other declared
+      // size that runs past the buffer is truncated data, not a stream.
+      dataLength = size === 0xffffffff ? bytes.length - body : size;
+      if (body + dataLength > bytes.length) return null;
+      break;
+    }
     if (body + size > bytes.length) return null;
     if (id === "fmt ") {
       // The fields below are read up to body + 16, so a shorter fmt chunk is
@@ -75,10 +85,6 @@ export function wavToPcm24k(bytes: Uint8Array): Int16Array | null {
         if (size < 40) return null;
         format = view.getUint16(body + 24, true);
       }
-    } else if (id === "data") {
-      dataStart = body;
-      dataLength = size;
-      break;
     }
     offset = body + size + (size % 2);
   }
@@ -130,6 +136,34 @@ export function wavToPcm24k(bytes: Uint8Array): Int16Array | null {
     resampled[i] = Math.round(a + (b - a) * frac);
   }
   return resampled;
+}
+
+/**
+ * Short structural description of a WAV header for error logs: the fmt
+ * fields and the data chunk size, or why the header cannot be read.
+ * Contains no audio and no user text.
+ */
+export function wavHeaderInfo(bytes: Uint8Array): string {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const textAt = (offset: number, length: number) =>
+    String.fromCharCode(...bytes.subarray(offset, offset + length));
+  if (bytes.length < 12 || textAt(0, 4) !== "RIFF" || textAt(8, 4) !== "WAVE") return "not-wav";
+  let offset = 12;
+  let fmt = "";
+  while (offset + 8 <= bytes.length) {
+    const id = textAt(offset, 4);
+    const size = view.getUint32(offset + 4, true);
+    const body = offset + 8;
+    if (id === "fmt ") {
+      if (size < 16 || body + size > bytes.length) return "bad-fmt";
+      fmt = `fmt=${view.getUint16(body, true)} ch=${view.getUint16(body + 2, true)} rate=${view.getUint32(body + 4, true)} bits=${view.getUint16(body + 14, true)}`;
+    } else if (id === "data") {
+      return fmt ? `${fmt} data=${size}` : `no-fmt data=${size}`;
+    }
+    if (body + size > bytes.length) return fmt ? `${fmt} truncated` : "truncated";
+    offset = body + size + (size % 2);
+  }
+  return fmt ? `${fmt} no-data` : "no-fmt";
 }
 
 function pcmToBase64(pcm: Int16Array): string {
@@ -214,6 +248,7 @@ export async function handleSpeech(request: Request) {
         upstream.headers.get("content-type"),
         raw.length,
         String.fromCharCode(...raw.subarray(0, 16)),
+        wavHeaderInfo(raw),
       );
       return json(502, "No se pudo generar el audio.");
     }
