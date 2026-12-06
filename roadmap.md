@@ -28,7 +28,7 @@ Estado contrastado con el código rastreado en `3c9b3d4`. `[x]` significa que la
 
 ### Trabajo aún no integrado en este commit
 - [ ] Integrar y validar el refuerzo de propiedad de recursos relacionados de `0019_related_resource_ownership.sql` (issue #2). No está en `3c9b3d4`; no contarlo como implementado en `main`.
-- [ ] Integrar y validar la exportación JSON estructurada de conversaciones (issue #3). El PR #7 está abierto contra `main`; el cambio no está en `3c9b3d4` y no debe contarse como desplegado.
+- [ ] Integrar y validar en `main` la exportación JSON estructurada de conversaciones (issue #3). El PR #7 sigue abierto; su commit `221844b` corrige privacidad y sus checks/preview están verdes (275 pruebas, 2 omitidas; seguridad 4/4; lint/Prettier focalizados aprobados). La integración y validación en `main` siguen pendientes; no contarlo como desplegado.
 - [ ] Integrar y validar la expiración de enlaces compartidos de `0020_share_link_expiration.sql` (issue #5). El PR #8 está abierto contra `main`; el cambio no está en `3c9b3d4` y los enlaces compartidos de este commit no deben considerarse expirables ni la función desplegada.
 - [ ] Decidir si los recordatorios y notificaciones push siguen en alcance: la migración `0011_reminders.sql` define tablas, pero en este commit no se encontraron la interfaz ni el proceso que los entrega.
 - [ ] Añadir recuperación semántica/embeddings para la memoria, si se mantiene como objetivo; la recuperación actual es léxica.
