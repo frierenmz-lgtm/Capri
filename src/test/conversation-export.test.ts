@@ -185,6 +185,30 @@ describe("exportación estructurada de conversaciones", () => {
   );
 
   it.each([
+    "verification_code",
+    "Verification_Code",
+    "VERIFICATION_CODE",
+    "VERIFICATION-CODE",
+    "Verification.Code",
+    "VerificationCode",
+    "mfa_code",
+    "Mfa_Code",
+    "MFA_CODE",
+    "MFA-CODE",
+    "Mfa.Code",
+    "MfaCode",
+    "otp_code",
+    "Otp_Code",
+    "OTP_CODE",
+    "OTP-CODE",
+    "Otp.Code",
+    "OtpCode",
+  ])("descarta URLs cuyo query string o fragmento contiene el alias sensible %s", (parameter) => {
+    expect(safeSourceUrl(`https://example.com/recurso?${parameter}=secret-value`)).toBeNull();
+    expect(safeSourceUrl(`https://example.com/recurso#${parameter}=secret-value`)).toBeNull();
+  });
+
+  it.each([
     "/reset-password/opaque-reset-token",
     "/password_reset/opaque-reset-token",
     "/magic-link/opaque-login-token",
@@ -197,6 +221,23 @@ describe("exportación estructurada de conversaciones", () => {
     "/api/credentials/token%3Dopaque-value",
     "/api/%2561uth%252Fverify/opaque-verification-code",
   ])("descarta rutas de credenciales reconocibles: %s", (path) => {
+    expect(safeSourceUrl(`https://example.com${path}`)).toBeNull();
+  });
+
+  it.each([
+    "/verification_code/opaque-code",
+    "/VERIFICATION-CODE/opaque-code",
+    "/Verification.Code/opaque-code",
+    "/VerificationCode/opaque-code",
+    "/mfa_code/opaque-code",
+    "/MFA-CODE/opaque-code",
+    "/Mfa.Code/opaque-code",
+    "/MfaCode/opaque-code",
+    "/otp_code/opaque-code",
+    "/OTP-CODE/opaque-code",
+    "/Otp.Code/opaque-code",
+    "/OtpCode/opaque-code",
+  ])("descarta segmentos de ruta con alias sensible: %s", (path) => {
     expect(safeSourceUrl(`https://example.com${path}`)).toBeNull();
   });
 

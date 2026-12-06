@@ -80,6 +80,7 @@ function isSensitiveUrlParameter(name: string): boolean {
 
   return (
     /(?:token|secret|credential|password|passwd|signature|authorization)/.test(normalized) ||
+    /^(?:verification|mfa|otp)code$/.test(normalized) ||
     /^(?:(?:auth|login|mfa|verify|verification)?otp|passcode|(?:(?:auth|login|mfa|verify|verification)?onetime(?:code|passcode|password|pin)))$/.test(
       normalized,
     ) ||
@@ -122,6 +123,9 @@ function hasSensitivePath(pathname: string): boolean {
     "loginotp",
     "mfaotp",
     "verifyotp",
+    "verificationcode",
+    "mfacode",
+    "otpcode",
     "passcode",
     "onetimecode",
     "onetimepasscode",
