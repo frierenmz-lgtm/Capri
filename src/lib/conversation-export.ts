@@ -80,6 +80,9 @@ function isSensitiveUrlParameter(name: string): boolean {
 
   return (
     /(?:token|secret|credential|password|passwd|signature|authorization)/.test(normalized) ||
+    /^(?:(?:auth|login|mfa|verify|verification)?otp|passcode|(?:(?:auth|login|mfa|verify|verification)?onetime(?:code|passcode|password|pin)))$/.test(
+      normalized,
+    ) ||
     /^(?:auth|oauth|bearer|jwt)$/.test(normalized) ||
     /^(?:(?:oauth|auth|authorization)?code(?:verifier|challenge)?|(?:oauth|auth)state|oobcode)$/.test(
       normalized,
@@ -95,8 +98,88 @@ function hasSensitiveParameters(search: string): boolean {
   const parameters = new URLSearchParams(search.replace(/^#\??/, ""));
   return [...parameters.keys()].some(isSensitiveUrlParameter);
 }
-
-/** Keep ordinary http(s) sources, but reject temporary/signed links and credential-bearing URLs. */
+/**
+ * Reject labeled credentials and common authentication action routes. Opaque, unlabeled path
+ * segments are intentionally not guessed at: their meaning cannot be classified reliably.
+ */
+function hasSensitivePath(pathname: string): boolean {
+  const segments = pathname.split("/").filter(Boolean);
+  const normalized = segments.map((segment) => segment.toLowerCase().replace(/[^a-z0-9]/g, ""));
+  const sensitiveLabels = new Set([
+    "token",
+    "accesstoken",
+    "refreshtoken",
+    "authtoken",
+    "oauthtoken",
+    "tokenhash",
+    "secret",
+    "clientsecret",
+    "credential",
+    "password",
+    "passwd",
+    "otp",
+    "authotp",
+    "loginotp",
+    "mfaotp",
+    "verifyotp",
+    "passcode",
+    "onetimecode",
+    "onetimepasscode",
+    "onetimepassword",
+    "onetimepin",
+    "code",
+    "authcode",
+    "oauthcode",
+    "authorizationcode",
+    "codeverifier",
+    "codechallenge",
+    "oobcode",
+    "key",
+    "apikey",
+    "accesskey",
+    "privatekey",
+    "clientkey",
+    "signature",
+    "oauthsignature",
+    "sig",
+    "session",
+    "sessionid",
+    "sessionkey",
+    "sessionstate",
+  ]);
+  for (let index = 0; index < normalized.length - 1; index += 1) {
+    if (sensitiveLabels.has(normalized[index] ?? "")) return true;
+  }
+  if (
+    segments.some((segment) => {
+      const assignment = /^([^=:]+)[=:].+/.exec(segment);
+      return assignment ? isSensitiveUrlParameter(assignment[1] ?? "") : false;
+    })
+  )
+    return true;
+  const credentialRoutes = [
+    ["resetpassword"],
+    ["passwordreset"],
+    ["magiclink"],
+    ["verifyemail"],
+    ["email", "verify"],
+    ["email", "confirm"],
+    ["auth", "verify"],
+    ["auth", "confirm"],
+    ["auth", "magiclink"],
+    ["auth", "resetpassword"],
+    ["oauth", "callback"],
+    ["invite"],
+    ["invitation"],
+  ];
+  return credentialRoutes.some((route) => {
+    for (let start = 0; start + route.length < normalized.length; start += 1) {
+      if (route.every((segment, index) => normalized[start + index] === segment)) return true;
+    }
+    return false;
+  });
+}
+/** Keep ordinary http(s) sources, but reject temporary/signed links and recognizable credentials. */
 export function safeSourceUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
   let url: URL;
@@ -109,12 +192,18 @@ export function safeSourceUrl(value: unknown): string | null {
     return null;
 
   let path = url.pathname;
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    // A malformed encoded path is still checked in its original form below.
+  for (let layer = 0; layer < 3; layer += 1) {
+    try {
+      const decodedPath = decodeURIComponent(path);
+      if (decodedPath === path) break;
+      path = decodedPath;
+    } catch {
+      // A malformed encoded path is still checked in its original form below.
+      break;
+    }
   }
-  if (/\/storage\/v1\/(?:object|render\/image)\/sign\//i.test(path)) return null;
+  if (/\/storage\/v1\/(?:object|render\/image)\/sign\//i.test(path) || hasSensitivePath(path))
+    return null;
   if (hasSensitiveParameters(url.search) || hasSensitiveParameters(url.hash)) return null;
   return url.href;
 }

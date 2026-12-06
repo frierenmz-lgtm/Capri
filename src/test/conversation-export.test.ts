@@ -162,9 +162,49 @@ describe("exportación estructurada de conversaciones", () => {
     "oob-code",
     "OOB.Code",
     "oob code",
+    "otp",
+    "OTP",
+    "o-t-p",
+    "auth_otp",
+    "one_time_code",
+    "one-time-code",
+    "oneTimeCode",
+    "ONE.TIME.CODE",
+    "one_time_passcode",
+    "one-time-passcode",
+    "oneTimePasscode",
+    "ONE.TIME.PASSCODE",
+    "mfa_one_time_code",
     "X-Amz-Signature",
-  ])("descarta URLs cuyo query string contiene el parámetro sensible %s", (parameter) => {
-    expect(safeSourceUrl(`https://example.com/recurso?${parameter}=secret-value`)).toBeNull();
+  ])(
+    "descarta URLs cuyo query string o fragmento contiene el parámetro sensible %s",
+    (parameter) => {
+      expect(safeSourceUrl(`https://example.com/recurso?${parameter}=secret-value`)).toBeNull();
+      expect(safeSourceUrl(`https://example.com/recurso#${parameter}=secret-value`)).toBeNull();
+    },
+  );
+
+  it.each([
+    "/reset-password/opaque-reset-token",
+    "/password_reset/opaque-reset-token",
+    "/magic-link/opaque-login-token",
+    "/email/verify/123456",
+    "/auth/verify/opaque-verification-code",
+    "/api/v1/auth/verify/opaque-verification-code",
+    "/oauth/callback/opaque-auth-code",
+    "/api/token/opaque-value",
+    "/api/one_time_code/opaque-value",
+    "/api/credentials/token%3Dopaque-value",
+    "/api/%2561uth%252Fverify/opaque-verification-code",
+  ])("descarta rutas de credenciales reconocibles: %s", (path) => {
+    expect(safeSourceUrl(`https://example.com${path}`)).toBeNull();
+  });
+
+  it("conserva parámetros no sensibles y rutas opacas sin una etiqueta reconocible", () => {
+    const url =
+      "https://example.com/docs/eyJhbGciOiJub25lIn0.opaque-token-segment/guide?q=guide&otp_enabled=true&one_time_code_enabled=false&country_code=MX";
+
+    expect(safeSourceUrl(url)).toBe(url);
   });
 
   it("conserva query params comunes que no contienen credenciales", () => {
