@@ -74,8 +74,20 @@ function textContent(parts: Json): string {
 }
 
 function isSensitiveUrlParameter(name: string): boolean {
-  return /^(?:access[-_]?token|refresh[-_]?token|id[-_]?token|token|token[-_]?hash|session[-_]?id|code|oauth[-_]?signature|auth(?:orization)?|signature|sig|api[-_]?key|apikey|access[-_]?key|client[-_]?secret|secret|credential|expires?(?:[-_]at)?|x-amz-.+|x-goog-.+)$/i.test(
-    name,
+  // Normalize separators first so OAuth/auth aliases and casing variants share the same rules.
+  const normalized = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!normalized) return false;
+
+  return (
+    /(?:token|secret|credential|password|passwd|signature|authorization)/.test(normalized) ||
+    /^(?:auth|oauth|bearer|jwt)$/.test(normalized) ||
+    /^(?:(?:oauth|auth|authorization)?code(?:verifier|challenge)?|(?:oauth|auth)state)$/.test(
+      normalized,
+    ) ||
+    /^(?:key|sig|apikey|accesskey|privatekey|clientkey)$/.test(normalized) ||
+    /^(?:expires?|expiry|expiration)(?:at|time)?$/.test(normalized) ||
+    /^session(?:id|key|state)?$/.test(normalized) ||
+    /^x(?:amz|goog)/.test(normalized)
   );
 }
 

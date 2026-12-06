@@ -142,12 +142,30 @@ describe("exportación estructurada de conversaciones", () => {
     expect(safeSourceUrl("https://user:password@example.com/")).toBeNull();
   });
 
-  it.each(["sessionid", "session_id", "token_hash", "code", "oauth_signature"])(
-    "descarta URLs cuyo query string contiene el parámetro sensible %s",
-    (parameter) => {
-      expect(safeSourceUrl(`https://example.com/recurso?${parameter}=secret-value`)).toBeNull();
-    },
-  );
+  it.each([
+    "sessionid",
+    "session_id",
+    "token_hash",
+    "code",
+    "oauth_signature",
+    "oauth_token",
+    "auth_token",
+    "OAUTH-TOKEN",
+    "Auth.Token",
+    "authorization__token",
+    "OAuthSignature",
+    "auth_code",
+    "X-Amz-Signature",
+  ])("descarta URLs cuyo query string contiene el parámetro sensible %s", (parameter) => {
+    expect(safeSourceUrl(`https://example.com/recurso?${parameter}=secret-value`)).toBeNull();
+  });
+
+  it("conserva query params comunes que no contienen credenciales", () => {
+    const url =
+      "https://example.com/search?q=capri&page=2&lang=es&utm_source=mail&country_code=MX&author=Kiri";
+
+    expect(safeSourceUrl(url)).toBe(url);
+  });
 
   it("ignora mensajes que no pertenecen a una conversación exportada", () => {
     const archive = buildConversationArchive(
