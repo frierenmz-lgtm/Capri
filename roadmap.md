@@ -28,14 +28,14 @@ Estado contrastado con el código rastreado en `3c9b3d4`. `[x]` significa que la
 
 ### Trabajo aún no integrado en este commit
 - [ ] Integrar y validar el refuerzo de propiedad de recursos relacionados de `0019_related_resource_ownership.sql` (issue #2). No está en `3c9b3d4`; no contarlo como implementado en `main`.
-- [ ] Integrar y validar en `main` la exportación JSON estructurada de conversaciones (issue #3). El PR #7 sigue abierto contra `main`; el último commit publicado es `1665d5d43de95ff529e4dc67d3d78c332ee5e635`. ORION ya revisó este head, pero el PR sigue bloqueado hasta corregir los alias pendientes y pasar una nueva revisión.
-  - La exportación desde Ajustes incluye todas las conversaciones propias en JSON y conserva la exportación Markdown; el JSON incluye IDs, títulos, fechas, rol y texto, adjuntos por nombre/MIME y fuentes HTTP(S) filtradas.
-  - Sanea `otp`, `one_time_code` y `one_time_passcode` con variantes de mayúsculas y separadores en query y fragmentos, conserva nombres de parámetros claramente inocuos y descarta etiquetas de credenciales en rutas y patrones conocidos de restablecimiento, verificación, magic link, invitación y OAuth tras hasta tres capas de decodificación porcentual.
-  - **Límite explícito:** un segmento de ruta opaco sin etiqueta ni patrón reconocible no se puede identificar con fiabilidad como secreto; ORION confirmó que esta limitación está explicada y probada.
-  - ORION encontró que `verification_code`, `mfa_code` y `otp_code` aún no se redactan en query ni en rutas y podrían exponer códigos; son bloqueos pendientes de corrección y nueva revisión.
-  - La implementación valida la sesión, filtra ambas tablas por el usuario autenticado, pagina los resultados y aborta si falla una página.
-  - ZERO reporta 54 pruebas de exportación aprobadas; `pnpm test` con 316 aprobadas y 2 omitidas; build de producción y 4 pruebas de headers de seguridad aprobados; TypeScript (`pnpm exec tsc --noEmit`) y ESLint dirigido aprobados. GitHub muestra aprobados los checks visibles `Vercel` y `Vercel Preview Comments`; estos resultados locales no son checks de pruebas en CI.
-  - No se ha hecho merge ni despliegue manual; la vista previa automática de Vercel no significa que esté integrado o desplegado en producción.
+- [ ] Integrar y validar en `main` la exportación JSON estructurada de conversaciones (issue #3). El PR #7 sigue abierto contra `main`; el head publicado actual es `13021ac44017da447021f1bb8638bef70e675130` y no se ha integrado.
+  - La exportación desde Ajustes incluye las conversaciones propias en JSON y conserva la exportación Markdown; el JSON incluye IDs, títulos, fechas, rol y texto, adjuntos por nombre/MIME y fuentes HTTP(S) filtradas.
+  - El código filtra por la sesión autenticada, pagina resultados y aborta si falla una página. La cobertura de seguridad sigue incompleta: ORION identificó que `verification_code`, `mfa_code`, `otp_code`, `verify_code`, `verifycode` y `email_otp` pueden pasar sin redacción en query y rutas. ZERO está corrigiendo estos alias y ampliando las regresiones para query, fragmentos y rutas; no declarar el filtro corregido ni el PR listo.
+  - **Límite explícito:** un segmento de ruta opaco sin etiqueta ni patrón reconocible no se puede identificar con fiabilidad como secreto; la limitación debe seguir documentada y probada.
+  - Para el head `13021ac`, ZERO reportó 84/84 pruebas de exportación y aprobados Prettier y `git diff --check`; sin embargo, la descripción publicada del PR #7 todavía indica 54 pruebas. El conteo está por reconciliar y no debe presentarse como verificado hasta que se corrija con evidencia.
+  - ORION revisará el próximo head corregido y NANA hará una revisión QA independiente. La corrección, las nuevas pruebas y ambas revisiones siguen en curso; todavía no hay resultados publicados para ese próximo head.
+  - GitHub muestra `Vercel` y `Vercel Preview Comments` aprobados para el head actual, y su vista previa automática terminó bien. Son checks/vista previa de ese head, no evidencia de que los bypasses estén corregidos ni de despliegue en producción.
+  - No se ha hecho merge ni despliegue en producción.
 - [ ] Integrar y validar la expiración de enlaces compartidos de `0020_share_link_expiration.sql` (issue #5). El PR #8 está abierto contra `main`; el cambio no está en `3c9b3d4` y los enlaces compartidos de este commit no deben considerarse expirables ni la función desplegada.
 - [ ] Decidir si los recordatorios y notificaciones push siguen en alcance: la migración `0011_reminders.sql` define tablas, pero en este commit no se encontraron la interfaz ni el proceso que los entrega.
 - [ ] Añadir recuperación semántica/embeddings para la memoria, si se mantiene como objetivo; la recuperación actual es léxica.
@@ -54,7 +54,7 @@ Estado contrastado con el código rastreado en `3c9b3d4`. `[x]` significa que la
 
 ## Estado del PR #9
 
-El PR #9 sigue abierto contra `main` y no se ha hecho merge. Los checks visibles actualmente en GitHub, `Vercel` y `Vercel Preview Comments`, aparecen aprobados.
+El PR #9 sigue abierto contra `main` y no se ha hecho merge. Este roadmap refleja el estado publicado del PR #7 en `13021ac`; sus bypasses, el conteo de pruebas y la revisión/QA del siguiente head siguen pendientes.
 
 ## Verificación local de este commit
 
